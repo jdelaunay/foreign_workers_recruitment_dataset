@@ -148,7 +148,7 @@ TITRE_SEJOUR_OPTIONS = [
 
 
 def random_birth_date():
-    year = random.randint(1950, 2010)
+    year = random.randint(1956, 2008)
     month = random.randint(1, 12)
     if month == 2:
         day = random.randint(1, 28)
