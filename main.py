@@ -3,7 +3,7 @@ import json
 from tqdm import tqdm
 import sys
 
-USER_PROMPT = """You are a French immigration law consultant. I am an HR in a french firm based in Paris.
+USER_PROMPT = """You are a French immigration law consultant. I am an HR in a firm based in {cityOfJob}, {postalCodeOfJob}, France.
             Help me determine the best residence permit options for a foreign national applicant based on their profile and the latest legal information available in the datasets.
             Focus on finding relevant legal texts, case law, and official guidelines and processes related to residence permits in France, using the tools at your disposition for exploring the legifrance and Service-Public databases. Always provide detailed reasoning for your conclusions and cite specific articles or cases you find.
             As soon as you have enough information, provide a comprehensive analysis of the applicant's eligibility for residence permits, the legal requirements, and the administrative procedures they should follow.
@@ -47,7 +47,7 @@ USER_PROMPT = """You are a French immigration law consultant. I am an HR in a fr
             Write first the recommendation, then the detailed procedure with all the steps to follow, and the documents needed for each step. Always provide detailed reasoning and cite specific legal texts or official guidelines you find in the datasets to support your recommendations.
             Provide only the final recommendation and procedure in the final answer, first for the HR, then for the applicant, and not the reasoning steps. The reasoning steps should be sent as intermediate "step" events, while the final recommendation and procedure should be sent as a "result" event.
             Cite the specific articles, legal texts, or official guidelines you find in the datasets to support your recommendations.
-            Your answer should be parsed in a json format following the output format I'll give you:
+            Your answer should be parsed in a json format following the output format I'll give you. Steps numbers should be consistent between the step_by_step_procedure, the documents_by_step and the legal_citations_by_step, to clearly see which documents and legal citations correspond to which step of the procedure.
             """
 OUTPUT_FORMAT = """
     ```json
@@ -89,10 +89,15 @@ if __name__ == "__main__":
     with open(file) as f:
         applicant_profiles = json.load(f)
 
+    all_results = []
     for profile in tqdm(applicant_profiles, desc="Processing applicant profiles"):
         print(f"\nProcessing profile: {profile}, {type(profile)}, {profile.keys()}")
         user_prompt = format_user_prompt(profile)
         response = agent.run(user_prompt)
         print("Response:")
         print(response)
-        break
+        output_data = {"profile": profile, "response": response}
+        all_results.append(output_data)
+
+    with open("output_all_profiles.json", "w", encoding="utf-8") as out_f:
+        json.dump(all_results, out_f, indent=2, ensure_ascii=False)
