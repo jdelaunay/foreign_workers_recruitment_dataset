@@ -49,7 +49,8 @@ class BilateralRAGTool(BaseRAGTool):
     description = """Search French legal texts from bilateral agreements.
     Use this to find specific bilateral agreements, which are agreements between France and other countries.
     These agreements are prioritized for foreign nationals from the listed countries, as they may have more favorable conditions for residence permits.
-    
+    Use only once in the reasoning process, to avoid redundancy. Use it at the beginning of the reasoning process to check if there are any relevant bilateral agreements for the applicant's nationality.
+
     Args:
         query: Legal question or search query (in French)
         top_k: Number of results to return (default: 3)
