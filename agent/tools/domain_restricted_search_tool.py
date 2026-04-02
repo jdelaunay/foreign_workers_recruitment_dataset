@@ -24,7 +24,7 @@ class DomainRestrictedSearchTool(DuckDuckGoSearchTool):
     Automatically prepends 'site:domain.com' to all queries.
     """
 
-    name = "domain_restricted_search"
+    name = "website_restricted_search"
     description = """
     Searches for information within a specific website domain.
     Returns a list of relevant page URLs from that domain.
@@ -291,7 +291,7 @@ class HierarchicalParser:
 
 class HierarchicalSemanticVisitWebpageTool(Tool):
     """
-    Enhanced version of SemanticVisitWebpageTool that uses hierarchical parsing.
+    Enhanced version of VisitWebpageTool that uses hierarchical parsing for semantic search.
 
     Instead of splitting content into individual sentences, this:
     1. Parses the document into a hierarchical structure (sections, subsections)
@@ -305,6 +305,7 @@ class HierarchicalSemanticVisitWebpageTool(Tool):
     Visits a webpage and extracts semantically relevant content using hierarchical parsing.
     Maintains document structure (headings, sections) for better context understanding.
     Use after 'domain_restricted_search' to extract relevant URLs, then apply this tool to visit those pages and extract specific information while preserving the document's hierarchical structure.
+    Be very careful to provide the exact same URL as retrieved by the domain_restricted_search tool, otherwise the tool will not be able to find the page and will return an error.
     """
 
     inputs = {
