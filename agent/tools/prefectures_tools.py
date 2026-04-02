@@ -9,11 +9,12 @@ import os
 
 class PrefectureInfoTool(Tool):
     name = "prefecture_info"
-    description = "Tool to get prefecture information based on postal code. Input should be a postal code (string). Output is the prefecture's URL and address."
+    description = "Use this tool to retrieve prefecture (French administrative region) information from a postal code. The tool returns the prefecture's official URL and address. Only provide a postal code as input, and the output will be a string containing the prefecture's URL and address. If no prefecture is found for the given postal code, return None."
+
     inputs = {
         "postal_code": {
             "type": "string",
-            "description": "Postal code to find the corresponding prefecture information",
+            "description": "A valid postal code (e.g., '75001' for France). Must be a properly formatted postal code string.",
         }
     }
     output_type = "string"
@@ -65,7 +66,19 @@ class PrefectureInfoTool(Tool):
     def forward(self, postal_code):
         for _, row in self.prefecture_df.iterrows():
             if postal_code[:2] in [pc[:2] for pc in row["postal_codes"]]:
-                return "URL: {urls}\nAddress: {addresses}".format(
-                    urls=row["urls"], addresses=", ".join(row["addresses"])
-                )
+                if len(row["urls"]) > 0:
+                    return "URL: {urls}\nAddress: {addresses}".format(
+                        urls=row["urls"][0], addresses=row["addresses"][0]
+                    )
+                else:
+                    return "No URL found. Address: {addresses}".format(
+                        addresses=row["addresses"][0]
+                    )
         return None
+
+
+if __name__ == "__main__":
+    tool = PrefectureInfoTool()
+    postal_code = "76160"
+    result = tool.forward(postal_code)
+    print(f"Result for postal code {postal_code}:\n{result}")
