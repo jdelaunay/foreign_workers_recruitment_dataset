@@ -31,7 +31,7 @@ agent = CodeAgent(
     model=model,
     add_base_tools=False,  # Don't add any additional base tools like Duckduckgo
     planning_interval=2,
-    max_steps=6,
+    max_steps=10,
     tools=[
         CesedaRAGTool(),  # Custom RAG tool for CESEDA
         BilateralRAGTool(),  # Custom RAG tool for bilateral agreements
