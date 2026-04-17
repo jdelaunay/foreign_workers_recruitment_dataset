@@ -5,6 +5,7 @@ from llama_index.vector_stores.chroma import ChromaVectorStore
 import chromadb
 import numpy as np
 import json
+import re
 
 
 def save_documents_to_chromadb(
@@ -102,18 +103,20 @@ def extract_precomputed_embeddings(metadata, embedding_key="embeddings_bge-m3"):
 def filter_ceseda(example):
     """Filter for CESEDA documents in valid status."""
     return (
-        example["status"] in {"VIGUEUR", "MODIFIE"}  # Check cheap operation first
-        and "code de l'entrée et du séjour des étrangers et du droit d'asile"
+        "code de l'entrée et du séjour des étrangers et du droit d'asile"
         in example["title"].lower()
+    )
+
+
+def filter_code_du_travail(example):
+    """Filter for specific Code du Travail articles in valid status."""
+    return example["full_title"].lower().startswith("code du travail") and re.match(
+        r"^[A-Z]522[1-4]", example["number"]
     )
 
 
 def filter_bilateral(example):
     """Filter for bilateral agreement documents with specific terms."""
-    # Early exit on cheap checks
-    if example["status"] not in {"VIGUEUR", "MODIFIE"}:
-        return False
-
     category = example["category"].upper()
     if category not in {"DECRET", "DECRET_LOI"}:
         return False
@@ -132,20 +135,39 @@ def filter_bilateral(example):
 
 
 def filter_legifrance_datasets(dataset):
-    """Filter dataset to return both CESEDA and bilateral agreement documents."""
+    """Filter dataset to return both CESEDA, Code du Travail and bilateral agreement documents."""
+    VALID_STATUSES = {"VIGUEUR", "MODIFIE"}
 
     # Combined filter: keep only documents that match either criterion
     def combined_filter(example):
-        return filter_ceseda(example) or filter_bilateral(example)
+        if example["status"] not in VALID_STATUSES:
+            return False
+        else:
+            return (
+                filter_ceseda(example)
+                or filter_bilateral(example)
+                or filter_code_du_travail(example)
+            )
+
+    def tag_document(example):
+        if filter_ceseda(example):
+            return {"doc_type": "ceseda"}
+        if filter_bilateral(example):
+            return {"doc_type": "bilateral"}
+        if filter_code_du_travail(example):
+            return {"doc_type": "code_du_travail"}
+        return {"doc_type": ""}
 
     # Single pass to get relevant subset
     relevant_data = dataset.filter(combined_filter)
 
-    # Now split the smaller dataset
-    ceseda_data = relevant_data.filter(filter_ceseda)
-    bilateral_data = relevant_data.filter(filter_bilateral)
+    # Single classification pass, then cheap equality filters on the new column
+    tagged = relevant_data.map(tag_document)
+    ceseda_data = tagged.filter(lambda x: x["doc_type"] == "ceseda")
+    bilateral_data = tagged.filter(lambda x: x["doc_type"] == "bilateral")
+    code_du_travail_data = tagged.filter(lambda x: x["doc_type"] == "code_du_travail")
 
-    return ceseda_data, bilateral_data
+    return ceseda_data, bilateral_data, code_du_travail_data
 
 
 def convert_legifrance_to_document(legifrance_data, with_numbering=False):
@@ -232,14 +254,19 @@ def build_legifrance_documents():
     dataset = load_dataset("AgentPublic/legi", split="train")
 
     print("🔍 Filtering Legifrance articles...")
-    ceseda_data, bilateral_data = filter_legifrance_datasets(dataset)
+    ceseda_data, bilateral_data, code_du_travail_data = filter_legifrance_datasets(
+        dataset
+    )
 
     print(f"✓ Found {len(ceseda_data)} CESEDA articles")
     print(f"✓ Found {len(bilateral_data)} bilateral agreement articles")
+    print(f"✓ Found {len(code_du_travail_data)} Code du Travail articles")
 
-    return convert_legifrance_to_document(
-        ceseda_data, with_numbering=True
-    ), convert_legifrance_to_document(bilateral_data, with_numbering=False)
+    return (
+        convert_legifrance_to_document(ceseda_data, with_numbering=True),
+        convert_legifrance_to_document(bilateral_data, with_numbering=False),
+        convert_legifrance_to_document(code_du_travail_data, with_numbering=True),
+    )
 
 
 def build_service_public_documents():
@@ -274,9 +301,13 @@ if __name__ == "__main__":
     print("\n" + "=" * 80)
     print("PROCESSING LEGIFRANCE DATASET")
     print("=" * 80)
-    (ceseda_documents, ceseda_embeddings), (
-        bilateral_documents,
-        bilateral_embeddings,
+    (
+        (ceseda_documents, ceseda_embeddings),
+        (
+            bilateral_documents,
+            bilateral_embeddings,
+        ),
+        (code_du_travail_documents, code_du_travail_embeddings),
     ) = build_legifrance_documents()
     ceseda_collection = save_documents_to_chromadb(
         chroma_client, ceseda_documents, ceseda_embeddings, collection_name="ceseda"
@@ -286,6 +317,12 @@ if __name__ == "__main__":
         bilateral_documents,
         bilateral_embeddings,
         collection_name="bilateral",
+    )
+    code_du_travail_collection = save_documents_to_chromadb(
+        chroma_client,
+        code_du_travail_documents,
+        code_du_travail_embeddings,
+        collection_name="code_du_travail",
     )
 
     # Final verification
