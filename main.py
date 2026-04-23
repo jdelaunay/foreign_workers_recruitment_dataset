@@ -10,6 +10,7 @@ USER_PROMPT = """You are a French immigration law consultant. I am an HR in a fi
             As soon as you have enough information, provide a comprehensive analysis of the applicant's eligibility for residence permits, the legal requirements, and the administrative procedures they should follow.
             If the information is not found in the datasets, say 'L'information n'est pas disponible dans les ensembles de données.'
             Give me the process in clear steps that I should follow as a HR, which documents I need, as well as for the applicant.
+            Don't mix up the steps and documents for the HR and the applicant, as they have different roles in the process. Always provide specific legal citations to support your recommendations.
             
             ## Applicant Profile
             - **Date of Birth:** {dateOfBirth}
@@ -19,6 +20,8 @@ USER_PROMPT = """You are a French immigration law consultant. I am an HR in a fi
             - **Duration in France:** {timeInFrance} years
             - **Marital Status:** {maritalStatus}
             - **Spouse is a French Citizen:** {spouseIsFrenchCitizen}
+            - **Number of Dependent Children:** {dependentChildren}
+            - **Children are French Citizens:** {childrenAreFrenchCitizens}
             - **Highest Education:** {highestEducation}
             - **Diploma Obtained in France:** {diplomaObtainedInFrance}
             - **Professional Status:** {professionalStatus}
@@ -31,14 +34,14 @@ USER_PROMPT = """You are a French immigration law consultant. I am an HR in a fi
             ## YOUR TASKS
             1. **Find Legal Requirements**
             - Check if the applicant is a UE/EEE/Swiss citizen or not, and the implications for residence permits
+            - If applicable, check bilateral agreements France-{nationality} (only once in the reasoning process)
             - Search information for articles relevant to residence permits for the applicant's profile
-            - If applicable, check bilateral agreements France-{nationality}
             - Be careful with the "métier en tension" status, as it can change the requirements and procedures significantly.
             - Find salary thresholds for work permits
 
             2. **Assess Eligibility**
             - Does salary {proposedSalary} EUR meet minimum requirements?
-            - Which permit types qualify? (salarié, passeport talent, etc.)
+            - Which permit types qualify? (salarié, carte Talent, etc.)
 
             3. **Administrative Steps**
             - Search for Prefecture-specific procedures based on applicant's residence
@@ -49,11 +52,12 @@ USER_PROMPT = """You are a French immigration law consultant. I am an HR in a fi
             Write first the recommendation, then the detailed procedure with all the steps to follow, and the documents needed for each step. Always provide detailed reasoning and cite specific legal texts or official guidelines you find in the datasets to support your recommendations.
             Provide only the final recommendation and procedure in the final answer, first for the HR, then for the applicant, and not the reasoning steps. The reasoning steps should be sent as intermediate "step" events, while the final recommendation and procedure should be sent as a "result" event.
             Cite the specific articles, legal texts, or official guidelines you find in the datasets to support your recommendations.
-            Your answer should be parsed in a json format following the output format I'll give you. Steps numbers should be consistent between the step_by_step_procedure, the documents_by_step and the legal_citations_by_step, to clearly see which documents and legal citations correspond to which step of the procedure.
+            Your answer should be parsed in a json format following the output format I'll give you, and written in French. Steps numbers should be consistent between the step_by_step_procedure, the documents_by_step and the legal_citations_by_step, to clearly see which documents and legal citations correspond to which step of the procedure.
             """
 OUTPUT_FORMAT = """
     ```json
     {{
+        "general_recommendation": "<type of permit recommended and why>",
         "hr_recommendation": {{
             "step_by_step_procedure": ["<step1>", "<step2>"],
             "documents_by_step": {{
@@ -88,7 +92,9 @@ def format_user_prompt(data):
 
 if __name__ == "__main__":
     file = sys.argv[1]
-    output_file = sys.argv[2] if len(sys.argv) > 2 else "results/output_all_profiles.json"
+    output_file = (
+        sys.argv[2] if len(sys.argv) > 2 else "results/output_all_profiles.json"
+    )
 
     with open(file) as f:
         applicant_profiles = json.load(f)
