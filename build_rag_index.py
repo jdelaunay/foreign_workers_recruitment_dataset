@@ -1,4 +1,4 @@
-from datasets import load_dataset
+from datasets import load_dataset, concatenate_datasets
 import pandas as pd
 from llama_index.core import VectorStoreIndex, Document, StorageContext
 from llama_index.vector_stores.chroma import ChromaVectorStore
@@ -100,14 +100,6 @@ def extract_precomputed_embeddings(metadata, embedding_key="embeddings_bge-m3"):
     return embedding
 
 
-def filter_ceseda(example):
-    """Filter for CESEDA documents in valid status."""
-    return (
-        "code de l'entrée et du séjour des étrangers et du droit d'asile"
-        in example["title"].lower()
-    )
-
-
 def filter_code_du_travail(example):
     """Filter for specific Code du Travail articles in valid status."""
     return example["full_title"].lower().startswith("code du travail") and re.match(
@@ -117,9 +109,6 @@ def filter_code_du_travail(example):
 
 def filter_bilateral(example):
     """Filter for bilateral agreement documents with specific terms."""
-    category = example["category"].upper()
-    if category not in {"DECRET", "DECRET_LOI"}:
-        return False
 
     # Only lowercase once
     title = example["full_title"].lower()
@@ -132,42 +121,6 @@ def filter_bilateral(example):
         )
         and any(term in title for term in ("personnes", "sejour", "emploi"))
     )
-
-
-def filter_legifrance_datasets(dataset):
-    """Filter dataset to return both CESEDA, Code du Travail and bilateral agreement documents."""
-    VALID_STATUSES = {"VIGUEUR", "MODIFIE"}
-
-    # Combined filter: keep only documents that match either criterion
-    def combined_filter(example):
-        if example["status"] not in VALID_STATUSES:
-            return False
-        else:
-            return (
-                filter_ceseda(example)
-                or filter_bilateral(example)
-                or filter_code_du_travail(example)
-            )
-
-    def tag_document(example):
-        if filter_ceseda(example):
-            return {"doc_type": "ceseda"}
-        if filter_bilateral(example):
-            return {"doc_type": "bilateral"}
-        if filter_code_du_travail(example):
-            return {"doc_type": "code_du_travail"}
-        return {"doc_type": ""}
-
-    # Single pass to get relevant subset
-    relevant_data = dataset.filter(combined_filter)
-
-    # Single classification pass, then cheap equality filters on the new column
-    tagged = relevant_data.map(tag_document)
-    ceseda_data = tagged.filter(lambda x: x["doc_type"] == "ceseda")
-    bilateral_data = tagged.filter(lambda x: x["doc_type"] == "bilateral")
-    code_du_travail_data = tagged.filter(lambda x: x["doc_type"] == "code_du_travail")
-
-    return ceseda_data, bilateral_data, code_du_travail_data
 
 
 def convert_legifrance_to_document(legifrance_data, with_numbering=False):
@@ -249,13 +202,41 @@ Services Web : {item.get('webservice', '')}
 
 
 def build_legifrance_documents():
-    """Load and prepare CESEDA documents with embeddings."""
-    print("Loading legal dataset...")
-    dataset = load_dataset("AgentPublic/legi", split="train")
+    """Load and prepare CESEDA, Code du Travail and bilateral agreement documents."""
+    VALID_STATUSES = {"VIGUEUR", "MODIFIE"}
 
-    print("🔍 Filtering Legifrance articles...")
-    ceseda_data, bilateral_data, code_du_travail_data = filter_legifrance_datasets(
-        dataset
+    print("Loading CESEDA dataset...")
+    ceseda_data = load_dataset(
+        "parquet",
+        data_files="https://huggingface.co/datasets/AgentPublic/legi/resolve/main/data/legi-latest/legi_code_de_l_entree_et_du_sejour_des_etrangers_et_du_droit_d_asile/*.parquet",
+        split="train",
+    )
+    ceseda_data = ceseda_data.filter(lambda x: x["status"] in VALID_STATUSES)
+
+    print("Loading Code du Travail dataset...")
+    code_du_travail_data = load_dataset(
+        "parquet",
+        data_files="https://huggingface.co/datasets/AgentPublic/legi/resolve/main/data/legi-latest/legi_code_du_travail/*.parquet",
+        split="train",
+    )
+    code_du_travail_data = code_du_travail_data.filter(
+        lambda x: x["status"] in VALID_STATUSES and filter_code_du_travail(x)
+    )
+
+    print("Loading bilateral agreements dataset (legi_decret)...")
+    bilateral_data_1 = load_dataset(
+        "AgentPublic/legi",
+        data_files="data/legi-latest/legi_decret/*.parquet",
+        split="train",
+    )
+    bilateral_data_2 = load_dataset(
+        "AgentPublic/legi",
+        data_files="data/legi-latest/legi_decret_loi/*.parquet",
+        split="train",
+    )
+    bilateral_data = concatenate_datasets([bilateral_data_1, bilateral_data_2])
+    bilateral_data = bilateral_data.filter(
+        lambda x: x["status"] in VALID_STATUSES and filter_bilateral(x)
     )
 
     print(f"✓ Found {len(ceseda_data)} CESEDA articles")
