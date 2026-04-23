@@ -1,5 +1,6 @@
 from agent.resident_agent import agent
 import json
+import os
 from tqdm import tqdm
 import sys
 
@@ -22,7 +23,7 @@ USER_PROMPT = """You are a French immigration law consultant. I am an HR in a fi
             - **Diploma Obtained in France:** {diplomaObtainedInFrance}
             - **Professional Status:** {professionalStatus}
             - **Offered Job Duration:** {offeredJobDuration}
-            - **Highly demanded sector:** {highlyDemandedSector}
+            - **Métier en tension:** {highlyDemandedSector}
             - **Proposed Annual Salary (gross):** {proposedSalary}
             - **Current Permit:** {currentTitreSejour}
             - **Current Permit Expiration Date:** {currentTitreSejourExpirationDate}
@@ -32,6 +33,7 @@ USER_PROMPT = """You are a French immigration law consultant. I am an HR in a fi
             - Check if the applicant is a UE/EEE/Swiss citizen or not, and the implications for residence permits
             - Search information for articles relevant to residence permits for the applicant's profile
             - If applicable, check bilateral agreements France-{nationality}
+            - Be careful with the "métier en tension" status, as it can change the requirements and procedures significantly.
             - Find salary thresholds for work permits
 
             2. **Assess Eligibility**
@@ -86,8 +88,12 @@ def format_user_prompt(data):
 
 if __name__ == "__main__":
     file = sys.argv[1]
+    output_file = sys.argv[2] if len(sys.argv) > 2 else "results/output_all_profiles.json"
+
     with open(file) as f:
         applicant_profiles = json.load(f)
+
+    os.makedirs(os.path.dirname(output_file), exist_ok=True)
 
     all_results = []
     for profile in tqdm(applicant_profiles, desc="Processing applicant profiles"):
@@ -99,5 +105,5 @@ if __name__ == "__main__":
         output_data = {"profile": profile, "response": response}
         all_results.append(output_data)
 
-    with open("output_all_profiles.json", "w", encoding="utf-8") as out_f:
+    with open(output_file, "w", encoding="utf-8") as out_f:
         json.dump(all_results, out_f, indent=2, ensure_ascii=False)
