@@ -300,6 +300,18 @@ def generate_applicant_profile():
     )
     city_of_job, postal_code_of_job = get_random_city_from_country("France")
 
+    spouse_is_french = (
+        random.choice([True, False])
+        if marital_status in ["Married", "Civil Partnership (PACS)"]
+        else None
+    )
+    dependent_children = random.randint(0, 4)
+    children_are_french = (
+        (True if spouse_is_french else random.random() < 0.05)
+        if dependent_children > 0
+        else None
+    )
+
     profile = {
         "dateOfBirth": random_birth_date(),
         "nationality": nationality,
@@ -314,12 +326,9 @@ def generate_applicant_profile():
             else 0
         ),
         "maritalStatus": marital_status,
-        "spouseIsFrenchCitizen": (
-            random.choice([True, False])
-            if marital_status in ["Married", "Civil Partnership (PACS)"]
-            else None
-        ),
-        "dependentChildren": random.randint(0, 4),
+        "spouseIsFrenchCitizen": spouse_is_french,
+        "dependentChildren": dependent_children,
+        "childrenAreFrenchCitizens": children_are_french,
         "highestEducation": get_education_level(),
         "diplomaObtainedInFrance": random.choices([True, False], weights=[30, 70], k=1)[
             0
