@@ -11,7 +11,7 @@ from .tools.domain_restricted_search_tool import (
     DomainRestrictedSearchTool,
     HierarchicalSemanticVisitWebpageTool,
 )
-
+from .tools.code_du_travail_rag_tool import CodeDuTravailRAGTool
 
 model = LiteLLMModel(
     model_id="ollama_chat/qwen3.5:9b",  # Or try other Ollama-supported models
@@ -37,6 +37,7 @@ agent = CodeAgent(
         BilateralRAGTool(),  # Custom RAG tool for bilateral agreements
         ServicePublicRAGTool(),  # Custom RAG tool for Service Public
         prefecture_tool,  # Custom tool to get prefecture info by postal code
+        CodeDuTravailRAGTool(),  # Custom RAG tool for Code du Travail
         domain_search_tool,  # Custom tool for domain-restricted search
         HierarchicalSemanticVisitWebpageTool(),  # Custom tool for hierarchical semantic webpage visit
         PythonInterpreterTool(),
