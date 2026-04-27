@@ -22,8 +22,8 @@ MARITAL_STATUS_OPTIONS = [
 
 PROFESSIONAL_STATUS_OPTIONS = [
     "Student",
-    "Employed (full-time)",
-    "Employed (part-time)",
+    "Employed (permanent)",
+    "Employed (fixed-term)",
     "Self-employed / Freelance",
     "Intern",
     "Apprentice",
@@ -146,6 +146,88 @@ TITRE_SEJOUR_OPTIONS = [
     "Carte de résident",
 ]
 
+# Sources:
+#   VLS-TS: https://www.immigration.interieur.gouv.fr/limmigration-en-france/visas-en-france/visas-de-long-sejour-en-france
+#   Cartes de séjour / résident: https://www.service-public.gouv.fr/particuliers/vosdroits/N110
+#   Certificats de résidence algériens: https://www.service-public.gouv.fr/particuliers/vosdroits/F2257
+#                                        https://www.service-public.gouv.fr/particuliers/vosdroits/F2215
+# Note: Algerian nationals are NOT eligible for VLS-TS; they are covered by the 1968 Franco-Algerian agreement.
+
+VLS_TS_TYPES = {
+    "Conjoint de Français": "VLS-TS Conjoint de Français",
+    "Conjoint (regroupement familial)": "VLS-TS Conjoint (regroupement familial)",
+    "Travailleur salarié (CDI)": "VLS-TS Travailleur salarié (CDI)",
+    "Travailleur salarié (CDD)": "VLS-TS Travailleur salarié (CDD)",
+    "Talent": "Carte Talent",
+    "Étudiant": "VLS-TS Étudiant",
+    "Stagiaire": "VLS-TS Stagiaire",
+    "Entrepreneur / Profession libérale": "VLS-TS Entrepreneur / Profession libérale",
+    "Visiteur": "VLS-TS Visiteur",
+    "Jeune au pair": "VLS-TS Jeune au pair",
+    "Salarié détaché ICT": "VLS-TS Salarié détaché ICT",
+}
+
+# Carte de séjour types mapped by professional/personal situation
+# Source: https://www.service-public.gouv.fr/particuliers/vosdroits/F16922
+CARTE_TALENT_SUBTYPES = [
+    "Carte de séjour Talent - Salarié qualifié",
+    "Carte de séjour Talent - Salarié d'entreprise innovante",
+    "Carte de séjour Talent - Salarié en mission",
+    "Carte de séjour Talent - Carte Bleue Européenne",
+    "Carte de séjour Talent - Professions médicales et de la pharmacie",
+    "Carte de séjour Talent - Chercheur",
+    "Carte de séjour Talent - Porteur de projet",
+    "Carte de séjour Talent - Mandataire social",
+    "Carte de séjour Talent - Profession artistique et culturelle",
+]
+
+# Education levels that meet the Talent minimum requirement (Master's or equivalent)
+EDUCATION_MASTER_OR_ABOVE = {
+    "Master's (Bac+5)",
+    "Doctorat / PhD (Bac+8)",
+    "Grande École diploma",
+}
+
+
+CARTE_SEJOUR_TYPES = {
+    "Student": "Carte de séjour Étudiant",
+    "Employed (permanent)": "Carte de séjour Salarié",
+    "Employed (fixed-term)": "Carte de séjour Travailleur temporaire",
+    "Self-employed / Freelance": "Carte de séjour Entrepreneur / Profession libérale",
+    "Intern": "Carte de séjour Stagiaire",
+    "Apprentice": "Carte de séjour Stagiaire",
+    "Other": "Carte de séjour Visiteur",
+    "Conjoint de Français": "Carte de séjour Vie privée et familiale",
+}
+
+CARTE_RESIDENT_TYPES = [
+    "Carte de résident",
+    "Carte de résident longue durée - UE",
+    "Carte de résident permanent",
+]
+
+# Algerian nationals have a separate system under the 1968 Franco-Algerian agreement.
+# They receive "certificats de résidence" instead of cartes de séjour / cartes de résident.
+CERTIFICAT_RESIDENCE_1AN_TYPES = {
+    "Student": "Certificat de résidence 1 an - Étudiant",
+    "Employed (permanent)": "Certificat de résidence 1 an - Salarié",
+    "Employed (fixed-term)": "Certificat de résidence 1 an - Travailleur temporaire",
+    "Self-employed / Freelance": "Certificat de résidence 1 an - Entrepreneur / Profession libérale",
+    "Intern": "Certificat de résidence 1 an - Stagiaire",
+    "Apprentice": "Certificat de résidence 1 an - Stagiaire",
+    "Other": "Certificat de résidence 1 an - Visiteur",
+    "Conjoint de Français": "Certificat de résidence 1 an - Conjoint de Français",
+}
+
+CERTIFICAT_RESIDENCE_10ANS_TYPES = [
+    "Certificat de résidence 10 ans - Conjoint de Français",
+    "Certificat de résidence 10 ans - Parent d'enfant français",
+    "Certificat de résidence 10 ans - Ascendant de Français",
+    "Certificat de résidence 10 ans - Regroupement familial",
+    "Certificat de résidence 10 ans - Résident de longue durée",
+    "Certificat de résidence 10 ans - Accidenté du travail",
+]
+
 
 def random_birth_date():
     year = random.randint(1956, 2008)
@@ -195,9 +277,10 @@ def get_country_of_residence(nationality):
 
 
 def get_random_city(cities):
+    sorted_cities = sorted(cities, key=lambda c: c.name)
     city = random.choices(
-        list(cities),
-        weights=[c.population for c in cities],
+        sorted_cities,
+        weights=[c.population for c in sorted_cities],
         k=1,
     )[0]
     return f"{city.name}, {city.admin2_code}"
@@ -259,20 +342,191 @@ def get_marital_status():
     return random.choice(MARITAL_STATUS_OPTIONS)
 
 
-def get_current_titre_sejour(country_of_residence):
-    options = TITRE_SEJOUR_OPTIONS.copy()
-    options.remove("First-time application")
-    if country_of_residence == "France":
-        return random.choice(options)
+def is_talent_eligible(professional_status, education):
+    """Check if the applicant meets Carte Talent minimum conditions (Master's or equivalent)."""
+    return education in EDUCATION_MASTER_OR_ABOVE and professional_status in (
+        "Employed (permanent)",
+        "Employed (fixed-term)",
+        "Self-employed / Freelance",
+    )
+
+
+def get_talent_subtype(professional_status):
+    """Return a random Carte Talent subtype coherent with the applicant's professional status."""
+    if professional_status == "Self-employed / Freelance":
+        return "Carte de séjour Talent - Porteur de projet"
+    return random.choice(CARTE_TALENT_SUBTYPES)
+
+
+def get_vls_ts_type(professional_status, marital_status, spouse_is_french, education):
+    """Return the specific VLS-TS type coherent with the applicant's situation."""
+    if marital_status in ["Married", "Civil Partnership (PACS)"] and spouse_is_french:
+        return VLS_TS_TYPES["Conjoint de Français"]
+    if is_talent_eligible(professional_status, education) and random.random() < 0.3:
+        return VLS_TS_TYPES["Talent"]
+    mapping = {
+        "Student": VLS_TS_TYPES["Étudiant"],
+        "Employed (permanent)": VLS_TS_TYPES["Travailleur salarié (CDI)"],
+        "Employed (fixed-term)": random.choice(
+            [
+                VLS_TS_TYPES["Travailleur salarié (CDI)"],
+                VLS_TS_TYPES["Travailleur salarié (CDD)"],
+            ]
+        ),
+        "Self-employed / Freelance": VLS_TS_TYPES["Entrepreneur / Profession libérale"],
+        "Intern": VLS_TS_TYPES["Stagiaire"],
+        "Apprentice": VLS_TS_TYPES["Stagiaire"],
+        "Other": VLS_TS_TYPES["Visiteur"],
+    }
+    return mapping.get(professional_status, VLS_TS_TYPES["Visiteur"])
+
+
+def get_carte_sejour_type(
+    professional_status, marital_status, spouse_is_french, education
+):
+    """Return the specific Carte de séjour type coherent with the applicant's situation."""
+    if marital_status in ["Married", "Civil Partnership (PACS)"] and spouse_is_french:
+        return CARTE_SEJOUR_TYPES["Conjoint de Français"]
+    if is_talent_eligible(professional_status, education) and random.random() < 0.3:
+        return get_talent_subtype(professional_status)
+    return CARTE_SEJOUR_TYPES.get(
+        professional_status, "Carte de séjour Vie privée et familiale"
+    )
+
+
+def get_carte_resident_type(time_in_france):
+    """Return the appropriate Carte de résident type based on time spent in France."""
+    if time_in_france >= 7:
+        return random.choices(CARTE_RESIDENT_TYPES, k=1)[0]
+    elif time_in_france >= 5:
+        return random.choices(CARTE_RESIDENT_TYPES[:2], k=1)[0]
     else:
+        return "Carte de résident"
+
+
+def get_algerian_certificat_type(
+    professional_status, marital_status, spouse_is_french, time_in_france
+):
+    """Return the appropriate certificat de résidence type for Algerian nationals."""
+    if time_in_france >= 10:
+        if (
+            marital_status in ["Married", "Civil Partnership (PACS)"]
+            and spouse_is_french
+        ):
+            return "Certificat de résidence 10 ans - Conjoint de Français"
+        return random.choice(CERTIFICAT_RESIDENCE_10ANS_TYPES)
+    else:
+        if (
+            marital_status in ["Married", "Civil Partnership (PACS)"]
+            and spouse_is_french
+        ):
+            return CERTIFICAT_RESIDENCE_1AN_TYPES["Conjoint de Français"]
+        return CERTIFICAT_RESIDENCE_1AN_TYPES.get(
+            professional_status,
+            "Certificat de résidence 1 an - Vie privée et familiale",
+        )
+
+
+def get_current_titre_sejour(
+    nationality,
+    country_of_residence,
+    professional_status,
+    marital_status,
+    spouse_is_french,
+    education,
+    time_in_france=0,
+):
+    if country_of_residence != "France":
         return "First-time application"
+
+    # Algerian nationals are governed by the 1968 Franco-Algerian agreement
+    # They are NOT eligible for Carte Talent
+    if nationality == "Algeria":
+        return get_algerian_certificat_type(
+            professional_status, marital_status, spouse_is_french, time_in_france
+        )
+
+    # Weight the category by time already spent in France:
+    # - VLS-TS: entry-level, valid ≤ 12 months → only realistic in year 0–1
+    # - Carte de séjour: 1-year (or 4-year Talent) → typical for 1–6 years
+    # - Carte de résident: 10-year → requires 3+ years (standard), 5+ (longue durée), 7+ (permanent)
+    if time_in_france <= 1:
+        weights = [0.55, 0.45, 0.00]
+    elif time_in_france <= 3:
+        weights = [0.05, 0.82, 0.13]
+    elif time_in_france <= 6:
+        weights = [0.00, 0.60, 0.40]
+    else:
+        weights = [0.00, 0.30, 0.70]
+
+    chosen = random.choices(
+        ["VLS-TS", "Carte de séjour", "Carte de résident"], weights=weights, k=1
+    )[0]
+    if chosen == "VLS-TS":
+        return get_vls_ts_type(
+            professional_status, marital_status, spouse_is_french, education
+        )
+    elif chosen == "Carte de séjour":
+        return get_carte_sejour_type(
+            professional_status, marital_status, spouse_is_french, education
+        )
+    else:
+        return get_carte_resident_type(time_in_france)
+
+
+def random_date_between_months(min_months, max_months):
+    today = datetime.now()
+    min_days = int(min_months * 30.44)
+    max_days = int(max_months * 30.44)
+    delta_days = random.randint(min_days, max_days)
+    future_date = today + pd.Timedelta(days=delta_days)
+    return future_date.strftime("%Y-%m-%d")
 
 
 def get_expiration_date(current_titre_sejour):
     if current_titre_sejour == "First-time application":
         return None
-    else:
-        return random_date_from_today()
+
+    close = random.random() < 0.90  # 90 % chance of close expiration across all types
+
+    if current_titre_sejour.startswith("VLS-TS"):
+        # Valid 3–12 months total; holder is about to convert → 1–3 months left
+        return (
+            random_date_between_months(1, 3)
+            if close
+            else random_date_between_months(3, 12)
+        )
+
+    if "Talent" in current_titre_sejour:
+        # Carte Talent pluriannuelle: 4-year card
+        return (
+            random_date_between_months(1, 4)
+            if close
+            else random_date_between_months(4, 48)
+        )
+
+    if current_titre_sejour.startswith(
+        "Carte de résident"
+    ) or current_titre_sejour.startswith("Certificat de résidence 10 ans"):
+        # 10-year card; close means expiring within the next semester
+        return (
+            random_date_between_months(1, 6)
+            if close
+            else random_date_between_months(6, 120)
+        )
+
+    if current_titre_sejour.startswith("Certificat de résidence Conjoint"):
+        # 10-year retiree certificate
+        return (
+            random_date_between_months(1, 6)
+            if close
+            else random_date_between_months(6, 120)
+        )
+
+    # Carte de séjour (1-year) and certificat de résidence 1 an
+    return (
+        random_date_between_months(1, 4) if close else random_date_between_months(4, 12)
+    )
 
 
 def generate_applicant_profile():
@@ -282,32 +536,43 @@ def generate_applicant_profile():
         nationality, country_of_residence
     )
     marital_status = get_marital_status()
-    current_titre_sejour = get_current_titre_sejour(country_of_residence)
     professional_status = random.choices(
         PROFESSIONAL_STATUS_OPTIONS,
         weights=[
             (
                 75
-                if status == "Employed (full-time)"
+                if status == "Employed (permanent)"
                 else 25 / (len(PROFESSIONAL_STATUS_OPTIONS) - 1)
             )
             for status in PROFESSIONAL_STATUS_OPTIONS
         ],
         k=1,
     )[0]
-    city_of_residence, postal_code_of_residence = get_random_city_from_country(
-        country_of_residence
-    )
-    city_of_job, postal_code_of_job = get_random_city_from_country("France")
-
     spouse_is_french = (
         random.choice([True, False])
         if marital_status in ["Married", "Civil Partnership (PACS)"]
         else None
     )
+    education = get_education_level()
+    time_in_france = (
+        random.choice(YEARS_LIVING_IN_FRANCE) if country_of_residence == "France" else 0
+    )
+    current_titre_sejour = get_current_titre_sejour(
+        nationality,
+        country_of_residence,
+        professional_status,
+        marital_status,
+        spouse_is_french,
+        education,
+        time_in_france,
+    )
+    city_of_residence, postal_code_of_residence = get_random_city_from_country(
+        country_of_residence
+    )
+    city_of_job, postal_code_of_job = get_random_city_from_country("France")
     dependent_children = random.randint(0, 4)
     children_are_french = (
-        (True if spouse_is_french else random.random() < 0.05)
+        (random.random() < 0.95 if spouse_is_french else random.random() < 0.05)
         if dependent_children > 0
         else None
     )
@@ -320,31 +585,29 @@ def generate_applicant_profile():
         "countryOfResidence": country_of_residence,
         "cityOfResidence": city_of_residence,
         "postalCodeOfResidence": postal_code_of_residence,
-        "timeInFrance": (
-            random.choice(YEARS_LIVING_IN_FRANCE)
-            if country_of_residence == "France"
-            else 0
-        ),
+        "timeInFrance": time_in_france,
         "maritalStatus": marital_status,
         "spouseIsFrenchCitizen": spouse_is_french,
         "dependentChildren": dependent_children,
         "childrenAreFrenchCitizens": children_are_french,
-        "highestEducation": get_education_level(),
+        "highestEducation": education,
         "diplomaObtainedInFrance": random.choices([True, False], weights=[30, 70], k=1)[
             0
         ],
         "professionalStatus": professional_status,
         "offeredJobDuration": (
             random.choice(["<1 year", "1 year", "2 years", ">2 years"])
-            if professional_status != "Employed (full-time)"
+            if professional_status != "Employed (permanent)"
             else None
         ),
         "highlyDemandedSector": random.choice([True, False]),
         "currentTitreSejour": current_titre_sejour,
         "currentTitreSejourExpirationDate": get_expiration_date(current_titre_sejour),
         "proposedSalary": max(21876.40, int(stats.skewnorm.rvs(a=3) * 15000 + 35000)),
+        "innovativeCompany": random.choices([True, False], weights=[20, 80], k=1)[0],
         "cityOfJob": city_of_job,
         "postalCodeOfJob": postal_code_of_job,
+        "contractStartDate": random_date_between_months(1, 6),
         # "fullTimeJobOffer": random.choices([True, False], weights=[90, 10], k=1)[0] if ,
     }
     return profile
