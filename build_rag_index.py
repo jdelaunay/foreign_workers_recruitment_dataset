@@ -203,7 +203,7 @@ Services Web : {item.get('webservice', '')}
 
 def build_legifrance_documents():
     """Load and prepare CESEDA, Code du Travail and bilateral agreement documents."""
-    VALID_STATUSES = {"VIGUEUR", "MODIFIE"}
+    VALID_STATUS = "VIGUEUR"
 
     print("Loading CESEDA dataset...")
     ceseda_data = load_dataset(
@@ -211,7 +211,7 @@ def build_legifrance_documents():
         data_files="https://huggingface.co/datasets/AgentPublic/legi/resolve/main/data/legi-latest/legi_code_de_l_entree_et_du_sejour_des_etrangers_et_du_droit_d_asile/*.parquet",
         split="train",
     )
-    ceseda_data = ceseda_data.filter(lambda x: x["status"] in VALID_STATUSES)
+    ceseda_data = ceseda_data.filter(lambda x: x["status"] == VALID_STATUS)
 
     print("Loading Code du Travail dataset...")
     code_du_travail_data = load_dataset(
@@ -220,7 +220,7 @@ def build_legifrance_documents():
         split="train",
     )
     code_du_travail_data = code_du_travail_data.filter(
-        lambda x: x["status"] in VALID_STATUSES and filter_code_du_travail(x)
+        lambda x: x["status"] == VALID_STATUS and filter_code_du_travail(x)
     )
 
     print("Loading bilateral agreements dataset (legi_decret)...")
@@ -236,7 +236,7 @@ def build_legifrance_documents():
     )
     bilateral_data = concatenate_datasets([bilateral_data_1, bilateral_data_2])
     bilateral_data = bilateral_data.filter(
-        lambda x: x["status"] in VALID_STATUSES and filter_bilateral(x)
+        lambda x: x["status"] == VALID_STATUS and filter_bilateral(x)
     )
 
     print(f"✓ Found {len(ceseda_data)} CESEDA articles")
