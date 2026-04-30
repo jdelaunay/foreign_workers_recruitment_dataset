@@ -2,7 +2,7 @@ from llama_index.core import VectorStoreIndex, StorageContext
 from llama_index.vector_stores.chroma import ChromaVectorStore
 from llama_index.embeddings.huggingface import HuggingFaceEmbedding
 from smolagents import Tool
-import chromadb
+from agent.chroma_client import chroma_client as _chroma_client
 
 
 class BaseRAGTool(Tool):
@@ -37,8 +37,7 @@ class BaseRAGTool(Tool):
         embed_model = HuggingFaceEmbedding(model_name="BAAI/bge-m3")
 
         # Load from disk
-        chroma_client = chromadb.PersistentClient(path="./chroma_db")
-        chroma_collection = chroma_client.get_collection(self._collection_name)
+        chroma_collection = _chroma_client.get_collection(self._collection_name)
         vector_store = ChromaVectorStore(chroma_collection=chroma_collection)
 
         self._index = VectorStoreIndex.from_vector_store(

@@ -16,6 +16,7 @@ from .tools.code_du_travail_rag_tool import CodeDuTravailRAGTool
 model = LiteLLMModel(
     model_id="ollama_chat/qwen3.5:9b",  # Or try other Ollama-supported models
     num_ctx=8192,
+    temperature=0,
 )
 
 prefecture_tool = PrefectureInfoTool()
