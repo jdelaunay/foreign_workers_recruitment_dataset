@@ -5,7 +5,7 @@ import os
 from tqdm import tqdm
 import sys
 import re
-from checking.citations import verify_citations, annotate_citations
+from checking.citations import verify_citations, annotate_citations, _get_chroma_collections
 
 USER_PROMPT = """You are a French immigration law consultant. I am an HR in a firm based in {cityOfJob}, {postalCodeOfJob}, France.
             From the applicant's profile, recommend the adequate permit type.
