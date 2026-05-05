@@ -2,7 +2,7 @@ import json
 import re
 
 
-_ARTICLE_CODE_RE = re.compile(r"[LR]\.?(\d[\d\-]*(?:\s+[A-Z])?)", re.IGNORECASE)
+_ARTICLE_CODE_RE = re.compile(r"[LR]\.?\s?(\d[\d\-]*(?:\s+[A-Z])?)", re.IGNORECASE)
 _SERVICE_PUBLIC_RE = re.compile(r"\bF(\d+)\b")
 
 
@@ -30,7 +30,7 @@ def _infer_collection(citation: str) -> str | None:
 
 def _normalize_code(raw: str) -> str:
     """Remove dot after L/R prefix: L.421-11 → L421-11"""
-    return re.sub(r"([LRlr])\.(\d)", lambda m: m.group(1).upper() + m.group(2), raw)
+    return re.sub(r"([LRDlrd])\.\s*(\d)", lambda m: m.group(1).upper() + m.group(2), raw)
 
 
 def verify_citations(response_json: dict, _chroma_client, chroma_collections: dict | None = None) -> dict:
@@ -56,7 +56,7 @@ def verify_citations(response_json: dict, _chroma_client, chroma_collections: di
         if collection_name in ("ceseda", "code_du_travail"):
             match = _ARTICLE_CODE_RE.search(citation)
             if match:
-                raw_code = re.search(r"[LRlr]\.?\d[\d\-]*(?:\s+[A-Za-z])?", citation).group()
+                raw_code = match.group()
                 normalized_code = _normalize_code(raw_code)
                 col = chroma_collections[collection_name]
                 rows = col.get(where={"code": normalized_code}, limit=1)
@@ -85,13 +85,16 @@ def verify_citations(response_json: dict, _chroma_client, chroma_collections: di
     return results
 
 def annotate_citations(response_json: dict, citation_check: dict) -> dict:
-    """Append a warning marker to citations not found in ChromaDB, in-place."""
+    """Append a status marker to each citation based on its presence in ChromaDB."""
     missing = {c for c, v in citation_check.items() if v["found"] is False}
-    if not missing:
-        return response_json
+    found = {c for c, v in citation_check.items() if v["found"] is True}
 
     def _mark(citation: str) -> str:
-        return citation + " [⚠ non trouvé dans la base]" if citation in missing else citation
+        if citation in missing:
+            return citation + " [⚠ non trouvé dans la base]"
+        if citation in found:
+            return citation + " [✓ trouvé dans la base]"
+        return citation
 
     response_json["legal_citations"] = [_mark(c) for c in response_json.get("legal_citations", [])]
     response_json["legal_citations_by_step"] = {
