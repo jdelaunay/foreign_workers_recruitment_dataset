@@ -14,7 +14,7 @@ from .tools.domain_restricted_search_tool import (
 from .tools.code_du_travail_rag_tool import CodeDuTravailRAGTool
 
 model = LiteLLMModel(
-    model_id="ollama_chat/qwen3.5:9b",  # Or try other Ollama-supported models
+    model_id="ollama_chat/qwen3.5:27b",  # Or try other Ollama-supported models
     num_ctx=8192,
     temperature=0,
 )
