@@ -186,6 +186,7 @@ Services Web : {item.get('webservice', '')}
             text=text.strip(),
             metadata={
                 "chunk_id": item.get("chunk_id", ""),
+                "doc_id": item.get("doc_id", ""),
                 "url": item.get("url", ""),
                 "title": item.get("title", ""),
                 "context": "".join(item.get("context", "")),
