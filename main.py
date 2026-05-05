@@ -5,6 +5,7 @@ import os
 from tqdm import tqdm
 import sys
 import re
+from checking.citations import verify_citations, annotate_citations
 
 USER_PROMPT = """You are a French immigration law consultant. I am an HR in a firm based in {cityOfJob}, {postalCodeOfJob}, France.
             From the applicant's profile, recommend the adequate permit type.
@@ -68,7 +69,7 @@ OUTPUT_FORMAT = """
     - Confirm salary meets both Code du Travail AND CESEDA thresholds if applicable
     - Ensure step numbers align across all three step-related fields
     - Include département-specific requirements from Prefecture guidance
-    - Never recommend a permit without legal citation
+    - Never recommend a permit without legal citation (article and collection) to support it
     - Never assume Algerian nationals follow CESEDA rules
 """
 
@@ -84,7 +85,7 @@ applicant_profile = """## Applicant Profile
             - **Number of Dependent Children:** {dependentChildren}
             - **Children are French Citizens:** {childrenAreFrenchCitizens}
             - **Highest Education:** {highestEducation}
-            - **Diploma Obtained in France:** {diplomaObtainedInFrance}
+            - **Degree Recognized in France:** {degreeRecognizedInFrance}
             - **Professional Status:** {professionalStatus}
             - **Offered Job Duration:** {offeredJobDuration}
             - **Date of beginning of the offered job:** {contractStartDate}
@@ -94,90 +95,6 @@ applicant_profile = """## Applicant Profile
             - **Current Permit Expiration Date:** {currentTitreSejourExpirationDate}
 """
 USER_PROMPT += OUTPUT_FORMAT + applicant_profile
-
-
-_ARTICLE_CODE_RE = re.compile(r"[LR]\.?(\d[\d\-]*)", re.IGNORECASE)
-_SERVICE_PUBLIC_RE = re.compile(r"\bF(\d+)\b")
-
-
-def _get_chroma_collections():
-    return {
-        "ceseda": _chroma_client.get_collection("ceseda"),
-        "code_du_travail": _chroma_client.get_collection("code_du_travail"),
-        "bilateral": _chroma_client.get_collection("bilateral"),
-        "service_public": _chroma_client.get_collection("service_public"),
-    }
-
-
-def _infer_collection(citation: str) -> str | None:
-    lower = citation.lower()
-    if "ceseda" in lower:
-        return "ceseda"
-    if "travail" in lower:
-        return "code_du_travail"
-    if "service-public" in lower or "service public" in lower:
-        return "service_public"
-    if "accord" in lower or "bilatéral" in lower or "bilatérale" in lower or "décret" in lower:
-        return "bilateral"
-    return None
-
-
-def _normalize_code(raw: str) -> str:
-    """Remove dot after L/R prefix: L.421-11 → L421-11"""
-    return re.sub(r"([LRlr])\.(\d)", lambda m: m.group(1).upper() + m.group(2), raw)
-
-
-def verify_citations(response_json: dict, chroma_collections: dict | None = None) -> dict:
-    """Check whether each cited legal article exists in the ChromaDB database.
-
-    Returns a dict mapping each citation string to:
-      {"found": bool, "collection": str | None, "code": str | None}
-    """
-    if chroma_collections is None:
-        chroma_collections = _get_chroma_collections()
-
-    all_citations: list[str] = list(response_json.get("legal_citations", []))
-    for step_citations in response_json.get("legal_citations_by_step", {}).values():
-        all_citations.extend(step_citations)
-    all_citations = list(dict.fromkeys(all_citations))  # deduplicate, preserve order
-
-    results = {}
-    for citation in all_citations:
-        collection_name = _infer_collection(citation)
-        normalized_code = None
-        found = False
-
-        if collection_name in ("ceseda", "code_du_travail"):
-            match = _ARTICLE_CODE_RE.search(citation)
-            if match:
-                raw_code = re.search(r"[LRlr]\.?\d[\d\-]*", citation).group()
-                normalized_code = _normalize_code(raw_code)
-                col = chroma_collections[collection_name]
-                rows = col.get(where={"code": normalized_code}, limit=1)
-                found = len(rows["ids"]) > 0
-
-        elif collection_name == "service_public":
-            sp_match = _SERVICE_PUBLIC_RE.search(citation)
-            if sp_match:
-                fid = sp_match.group(1)
-                normalized_code = f"F{fid}"
-                col = chroma_collections["service_public"]
-                rows = col.get(where={"chunk_id": {"$eq": f"F{fid}_1"}}, limit=1)
-                found = len(rows["ids"]) > 0
-
-        elif collection_name == "bilateral":
-            # Bilateral entries are not keyed by a short code; flag as unverifiable
-            normalized_code = None
-            found = None  # type: ignore[assignment]
-
-        results[citation] = {
-            "found": found,
-            "collection": collection_name,
-            "code": normalized_code,
-        }
-
-    return results
-
 
 def clean_json_response(response_str):
     """Clean and normalize JSON response string for parsing."""
@@ -198,24 +115,6 @@ def clean_json_response(response_str):
         response_str = response_str[:-1]
     print("Cleaned response string:", response_str)
     return json.loads(response_str)
-
-
-def annotate_citations(response_json: dict, citation_check: dict) -> dict:
-    """Append a warning marker to citations not found in ChromaDB, in-place."""
-    missing = {c for c, v in citation_check.items() if v["found"] is False}
-    if not missing:
-        return response_json
-
-    def _mark(citation: str) -> str:
-        return citation + " [⚠ non trouvé dans la base]" if citation in missing else citation
-
-    response_json["legal_citations"] = [_mark(c) for c in response_json.get("legal_citations", [])]
-    response_json["legal_citations_by_step"] = {
-        step: [_mark(c) for c in citations]
-        for step, citations in response_json.get("legal_citations_by_step", {}).items()
-    }
-    return response_json
-
 
 def format_user_prompt(data):
     return USER_PROMPT.format(**data)
@@ -240,16 +139,11 @@ if __name__ == "__main__":
             # Assuming profile has a unique identifier - adjust the key as needed
             for result in existing_results:
                 # Convert profile dict to a hashable format (JSON string)
-                try:
-                    response_key = clean_json_response(result["response"])
-                    profile_key = json.dumps(result["profile"], sort_keys=True)
-                    processed_profiles.add(profile_key)
-                except Exception as e:
-                    print(f"Error processing existing result: {e}")
-                    continue
+                profile_key = json.dumps(result["profile"], sort_keys=True)
+                processed_profiles.add(profile_key)
 
     all_results = existing_results.copy()
-    chroma_collections = _get_chroma_collections()
+    chroma_collections = _get_chroma_collections(_chroma_client)
     k = 0
 
     for profile in tqdm(applicant_profiles, desc="Processing applicant profiles"):
@@ -268,12 +162,18 @@ if __name__ == "__main__":
         try:
             response_json = clean_json_response(response)
             print("Parsed JSON response:", response_json)
-            citation_check = verify_citations(response_json, chroma_collections)
+            citation_check = verify_citations(response_json, _chroma_client, chroma_collections)
             missing = [c for c, v in citation_check.items() if v["found"] is False]
             if missing:
-                print(f"WARNING: {len(missing)} citation(s) not found in database: {missing}")
+                print(
+                    f"WARNING: {len(missing)} citation(s) not found in database: {missing}"
+                )
+            print("Citation verification results:", citation_check)
             response_json = annotate_citations(response_json, citation_check)
-            output_data = {"profile": profile, "response": json.dumps(response_json, ensure_ascii=False)}
+            output_data = {
+                "profile": profile,
+                "response": response_json,
+            }
             all_results.append(output_data)
             processed_profiles.add(profile_key)
             # Save results after each profile is processed
@@ -284,6 +184,6 @@ if __name__ == "__main__":
             print(f"Error processing profile: {e}")
             continue
 
-        k += 1
-        if k == 7:  # Process only the first seven NEW profiles for testing
-            break
+        # k += 1
+        # if k == 1:  # Process only the first seven NEW profiles for testing
+        #     break
