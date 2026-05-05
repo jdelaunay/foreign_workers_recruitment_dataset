@@ -68,7 +68,7 @@ def verify_citations(response_json: dict, _chroma_client, chroma_collections: di
                 fid = sp_match.group(1)
                 normalized_code = f"F{fid}"
                 col = chroma_collections["service_public"]
-                rows = col.get(where={"chunk_id": {"$eq": f"F{fid}_1"}}, limit=1)
+                rows = col.get(where={"doc_id": {"$eq": f"F{fid}"}}, limit=1)
                 found = len(rows["ids"]) > 0
 
         elif collection_name == "bilateral":
