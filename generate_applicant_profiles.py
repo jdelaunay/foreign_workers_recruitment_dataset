@@ -614,8 +614,8 @@ def generate_applicant_profile():
 
 
 if __name__ == "__main__":
-    random.seed(42)
-    np.random.seed(42)
+    random.seed(13)
+    np.random.seed(13)
     applicants = [
         generate_applicant_profile()
         for _ in tqdm(range(100), desc="Generating applicant profiles")
