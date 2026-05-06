@@ -5,7 +5,6 @@ import re
 _ARTICLE_CODE_RE = re.compile(r"[LR]\.?\s?(\d[\d\-]*(?:\s+[A-Z])?)", re.IGNORECASE)
 _SERVICE_PUBLIC_RE = re.compile(r"\bF(\d+)\b")
 
-
 def _get_chroma_collections(_chroma_client=None) -> dict[str, object]:
     return {
         "ceseda": _chroma_client.get_collection("ceseda"),
@@ -14,15 +13,14 @@ def _get_chroma_collections(_chroma_client=None) -> dict[str, object]:
         "service_public": _chroma_client.get_collection("service_public"),
     }
 
-
 def _infer_collection(citation: str) -> str | None:
     lower = citation.lower()
     if "ceseda" in lower:
         return "ceseda"
-    if "travail" in lower:
-        return "code_du_travail"
     if "service-public" in lower or "service public" in lower:
         return "service_public"
+    if "code du travail" in lower:
+        return "code_du_travail"
     if "accord" in lower or "bilatéral" in lower or "bilatérale" in lower or "décret" in lower:
         return "bilateral"
     return None
