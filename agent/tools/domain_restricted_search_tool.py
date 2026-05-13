@@ -28,7 +28,7 @@ class DomainRestrictedSearchTool(DuckDuckGoSearchTool):
     description = """
     Searches for information within a specific website domain.
     Returns a list of relevant page URLs from that domain.
-    Use after 'prefecture_info' to get the allowed URLs, then apply this tool to search within those URLs for specific information.
+    Use after 'get_prefecture_info' to get the allowed URLs, then apply this tool to search within those URLs for specific information.
     """
     inputs = {
         "allowed_domain": {
