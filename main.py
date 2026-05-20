@@ -5,12 +5,16 @@ import os
 from tqdm import tqdm
 import sys
 import re
-from checking.citations import verify_citations, annotate_citations, _get_chroma_collections
+from checking.citations import (
+    verify_citations,
+    annotate_citations,
+    _get_chroma_collections,
+)
 
 USER_PROMPT = """You are a French immigration law consultant. I am an HR in a firm based in {cityOfJob}, {postalCodeOfJob}, France.
             From the applicant's profile, recommend the adequate permit type.
-            Focus on finding relevant legal texts, case law, and official guidelines and processes related to residence permits in France, using the tools at your disposition. Always provide detailed reasoning for your conclusions and cite specific articles or cases you find.
-            As soon as you have enough information, provide a comprehensive analysis of the applicant's eligibility for residence permits, the legal requirements, and the administrative procedures they should follow.
+            Focus on finding relevant legal texts and official guidelines related to residence permit ELIGIBILITY in France, using the tools at your disposition. Always provide detailed reasoning for your conclusions and cite specific articles or cases you find.
+            As soon as you have enough information, provide a recommendation of the appropriate permit type with its legal basis and required documents.
             If no authoritative legal citation is found for a recommendation, do not recommend the permit and indicate legal uncertainty.
             Use only these legal sources in order of priority:
             1. Bilateral agreements
@@ -27,47 +31,40 @@ USER_PROMPT = """You are a French immigration law consultant. I am an HR in a fi
 
             
             ## YOUR TASKS
-            1. **Find Legal Requirements**
+            1. **Find Legal Requirements for Permit Eligibility**
             - First, check if the applicant is a UE/EEE/Swiss citizen or not, and the implications for residence permits
             - Second, if applicable, check bilateral agreements France-{nationality} (only once in the reasoning process).
-            - Then, search information for articles relevant to residence permits for the applicant's profile in CESEDA.
-            - Be careful with the "métier en tension" status, as it can change the requirements and procedures significantly.
+            - Then, search information for articles relevant to residence permit ELIGIBILITY for the applicant's profile in CESEDA.
+            - Be careful with the "métier en tension" status, as it can change the permit eligibility.
             - Find salary thresholds for work permits (Code du Travail) and carte Talent (CESEDA).
-            - Which permit types qualify? (salarié, carte Talent, etc.)
-            - Then, check the procedures and requirements on Service-Public.
-            - Search for Prefecture-specific procedures based on the job location.
+            - Determine which permit type(s) the applicant qualifies for (salarié, carte Talent, etc.)
+            - Identify the list of required documents for the recommended permit type from Service-Public or Prefecture guidance.
 
-            2. **Write the procedure and recommendations**
-            - Based on all the above, write a clear recommendation for the applicant's best course of action, including any risks or alternative options.
-            Write first the recommendation, then the detailed procedure with all the steps to follow, and the documents needed for each step. Always provide detailed reasoning and cite specific legal texts or official guidelines you find in the datasets to support your recommendations.
-            Use internal reasoning to determine the recommendation, but output only the final JSON result without exposing intermediate reasoning
-            Cite the specific articles, legal texts, or official guidelines you find in the datasets to support your recommendations.
-            Your answer should be parsed in a json format following the output format I'll give you, and written in French. Steps numbers should be consistent between the step_by_step_procedure, the documents_by_step and the legal_citations_by_step, to clearly see which documents and legal citations correspond to which step of the procedure.
+            2. **Write the recommendation**
+            - Based on eligibility criteria, recommend the most appropriate permit type for the applicant.
+            - Provide justification explaining why this permit fits the applicant's profile.
+            - List all required documents for this permit type.
+            - Cite the specific legal articles that establish eligibility and requirements.
+            
+            Use internal reasoning to determine the recommendation, but output only the final JSON result without exposing intermediate reasoning.
+            Your answer should be parsed in a json format following the output format I'll give you, and written in French.
             Return only valid JSON in French:
             """
+
 OUTPUT_FORMAT = """
     ```json
-    {{
-        "general_recommendation": "<type of permit recommended>",
-        "justification": "<justification for the recommendation, no legal citations here, just the reasoning>",
-        "legal_citations": ["<citation1>", "<citation2>"],
-        "step_by_step_procedure": ["<step1>", "<step2>"],
-        "documents_by_step": {{
-            "step1": ["<doc1>", "<doc2>"],
-            "step2": ["<doc1>", "<doc2>"],
-        }},
-        "legal_citations_by_step": {{
-            "step1": ["<citation1>", "<citation2>"],
-            "step2": ["<citation1>", "<citation2>"],
+        {{
+            "general_recommendation": "<type of permit recommended>",
+            "justification": "<detailed justification for the recommendation, explaining why this permit type is appropriate for the applicant's profile. No legal citations here, only the reasoning.>",
+            "required_documents": ["<doc1>", "<doc2>", "<doc3>"],
+            "legal_citations": ["<citation1>", "<citation2>", "<citation3>"]
         }}
-    }}
     ```
 
     Quality controls:
-    - Verify all articles cited actually exist in your knowledge base
+    - Verify all articles cited actually exist in your knowledge base, cite the exact article number and collection (CESEDA, Code du Travail, etc.). It's in the type FXXXX for Service-Public, and in the format L.123-45 (L or R or D) for Code du Travail and CESEDA.
     - Check bilateral agreement applies to the specific nationality
     - Confirm salary meets both Code du Travail AND CESEDA thresholds if applicable
-    - Ensure step numbers align across all three step-related fields
     - Include département-specific requirements from Prefecture guidance
     - Never recommend a permit without legal citation (article and collection) to support it
     - Never assume Algerian nationals follow CESEDA rules
@@ -96,6 +93,7 @@ applicant_profile = """## Applicant Profile
 """
 USER_PROMPT += OUTPUT_FORMAT + applicant_profile
 
+
 def clean_json_response(response_str):
     """Clean and normalize JSON response string for parsing."""
     try:
@@ -115,6 +113,7 @@ def clean_json_response(response_str):
         response_str = response_str[:-1]
     print("Cleaned response string:", response_str)
     return json.loads(response_str)
+
 
 def format_user_prompt(data):
     return USER_PROMPT.format(**data)
@@ -162,7 +161,9 @@ if __name__ == "__main__":
         try:
             response_json = clean_json_response(response)
             print("Parsed JSON response:", response_json)
-            citation_check = verify_citations(response_json, _chroma_client, chroma_collections)
+            citation_check = verify_citations(
+                response_json, _chroma_client, chroma_collections
+            )
             missing = [c for c, v in citation_check.items() if v["found"] is False]
             if missing:
                 print(

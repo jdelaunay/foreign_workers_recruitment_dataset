@@ -8,7 +8,7 @@ import os
 
 
 class PrefectureInfoTool(Tool):
-    name = "prefecture_info"
+    name = "get_prefecture_info"
     description = "Use this tool to retrieve prefecture (French administrative region) information from a postal code. The tool returns the prefecture's official URL and address. Only provide a postal code as input, and the output will be a string containing the prefecture's URL and address. If no prefecture is found for the given postal code, return None."
 
     inputs = {
