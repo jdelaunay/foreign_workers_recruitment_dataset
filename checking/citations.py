@@ -2,7 +2,7 @@ import json
 import re
 
 
-_ARTICLE_CODE_RE = re.compile(r"[LR]\.?\s?(\d[\d\-]*(?:\s+[A-Z])?)", re.IGNORECASE)
+_ARTICLE_CODE_RE = re.compile(r"[LRD]\.?\s?(\d[\d\-]*(?:\s+[A-Z])?)", re.IGNORECASE)
 _SERVICE_PUBLIC_RE = re.compile(r"\bF(\d+)\b")
 
 def _get_chroma_collections(_chroma_client=None) -> dict[str, object]:
