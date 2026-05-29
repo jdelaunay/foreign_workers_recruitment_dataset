@@ -338,6 +338,27 @@ def get_education_level():
     )[0]
 
 
+# Probability that a foreign degree is recognized in France, by education level.
+# Vocational/short-cycle diplomas are harder to get recognized; doctoral-level
+# degrees benefit from international equivalence frameworks (Bologna, etc.).
+_DEGREE_RECOGNITION_WEIGHT = {
+    "No diploma": 0,
+    "CAP / BEP": 0.10,
+    "Baccalauréat / High School Diploma": 0.30,
+    "BTS / DUT (Bac+2)": 0.35,
+    "Licence / Bachelor's (Bac+3)": 0.50,
+    "Master's (Bac+5)": 0.75,
+    "Doctorat / PhD (Bac+8)": 1.0,
+    "Grande École diploma": 0.70,
+    "Other": 0.25,
+}
+
+
+def _degree_recognized_in_france(education: str) -> bool:
+    p = _DEGREE_RECOGNITION_WEIGHT.get(education, 0.30)
+    return random.random() < p
+
+
 def get_marital_status():
     return random.choice(MARITAL_STATUS_OPTIONS)
 
@@ -591,9 +612,7 @@ def generate_applicant_profile():
         "dependentChildren": dependent_children,
         "childrenAreFrenchCitizens": children_are_french,
         "highestEducation": education,
-        "diplomaObtainedInFrance": random.choices([True, False], weights=[30, 70], k=1)[
-            0
-        ],
+        "degreeRecognizedInFrance": _degree_recognized_in_france(education),
         "professionalStatus": professional_status,
         "offeredJobDuration": (
             random.choice(["<1 year", "1 year", "2 years", ">2 years"])
