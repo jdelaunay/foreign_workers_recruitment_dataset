@@ -1,4 +1,4 @@
-from agent.resident_agent import agent
+from agent.resident_agent import get_agent
 from agent.chroma_client import chroma_client as _chroma_client
 import json
 import os
@@ -11,45 +11,29 @@ from checking.citations import (
     _get_chroma_collections,
 )
 
-USER_PROMPT = """You are a French immigration law consultant. I am an HR in a firm based in {cityOfJob}, {postalCodeOfJob}, France.
-            From the applicant's profile, recommend the adequate permit type.
-            Focus on finding relevant legal texts and official guidelines related to residence permit ELIGIBILITY in France, using the tools at your disposition. Always provide detailed reasoning for your conclusions and cite specific articles or cases you find.
-            As soon as you have enough information, provide a recommendation of the appropriate permit type with its legal basis and required documents.
-            If no authoritative legal citation is found for a recommendation, do not recommend the permit and indicate legal uncertainty.
-            Use only these legal sources in order of priority:
-            1. Bilateral agreements
-            2. CESEDA
-            3. Code du Travail
-            4. Service-Public
-            5. Prefecture guidance
-
-            Critical rules:
-            - **EU/EEA/Swiss**: Check free movement rights first
-            - **Algerians**: Apply Franco-Algerian Agreement ONLY - they are NOT eligible for CESEDA permits
-            - **No legal citation = No recommendation**: State "legal uncertainty" if no authoritative source found
-            - **Métier en tension**: Verify occupation shortage status - changes requirements significantly
-
-            
-            ## YOUR TASKS
-            1. **Find Legal Requirements for Permit Eligibility**
-            - First, check if the applicant is a UE/EEE/Swiss citizen or not, and the implications for residence permits
-            - Second, if applicable, check bilateral agreements France-{nationality} (only once in the reasoning process).
-            - Then, search information for articles relevant to residence permit ELIGIBILITY for the applicant's profile in CESEDA.
-            - Be careful with the "métier en tension" status, as it can change the permit eligibility.
-            - Find salary thresholds for work permits (Code du Travail) and carte Talent (CESEDA).
-            - Determine which permit type(s) the applicant qualifies for (salarié, carte Talent, etc.)
-            - Identify the list of required documents for the recommended permit type from Service-Public or Prefecture guidance.
-
-            2. **Write the recommendation**
-            - Based on eligibility criteria, recommend the most appropriate permit type for the applicant.
-            - Provide justification explaining why this permit fits the applicant's profile.
-            - List all required documents for this permit type.
-            - Cite the specific legal articles that establish eligibility and requirements.
-            
-            Use internal reasoning to determine the recommendation, but output only the final JSON result without exposing intermediate reasoning.
-            Your answer should be parsed in a json format following the output format I'll give you, and written in French.
-            Return only valid JSON in French:
-            """
+USER_PROMPT = """
+You are a French immigration law consultant. I am an HR manager at a firm in {cityOfJob}, {postalCodeOfJob}, France.
+From the applicant's profile, recommend the appropriate residence permit type using available tools to find relevant legal texts and official eligibility guidelines. Cite specific articles. If no authoritative citation exists, state "legal uncertainty" instead of recommending.
+**Legal sources (priority order):**
+1. Bilateral agreements
+2. CESEDA
+3. Code du Travail
+4. Service-Public
+ 
+**Critical rules:**
+- **EU/EEA/Swiss citizens**: Check free movement rights first
+- **Algerians**: Apply Franco-Algerian Agreement (1968) for all substantive rules; CESEDA only for procedural gaps. NOT eligible for CESEDA permit types.
+- **Métier en tension**: Verify shortage occupation status — significantly affects eligibility
+ 
+**Tasks:**
+1. Check EU/EEA/Swiss status → bilateral agreement France-{nationality} → CESEDA eligibility articles
+2. Verify métier en tension status
+3. Find salary thresholds (Code du Travail / CESEDA carte Talent)
+4. Determine qualifying permit type(s) and required documents (Service-Public / CESEDA)
+5. Recommend the most appropriate permit with legal justification and document list
+ 
+Reason internally. Output only the final result as valid JSON in French, matching the provided output format.
+"""
 
 OUTPUT_FORMAT = """
     ```json
@@ -62,12 +46,10 @@ OUTPUT_FORMAT = """
     ```
 
     Quality controls:
-    - Verify all articles cited actually exist in your knowledge base, cite the exact article number and collection (CESEDA, Code du Travail, etc.). It's in the type FXXXX for Service-Public, and in the format L.123-45 (L or R or D) for Code du Travail and CESEDA.
-    - Check bilateral agreement applies to the specific nationality
-    - Confirm salary meets both Code du Travail AND CESEDA thresholds if applicable
-    - Include département-specific requirements from Prefecture guidance
+    - Verify all articles cited actually exist in your knowledge base, cite the exact article number and collection (CESEDA, Code du Travail, etc.). It's in the type FXXXX for Service-Public, and in the format L.123-45 (L or R or D) for Code du Travail and CESEDA. Only one article per line.
     - Never recommend a permit without legal citation (article and collection) to support it
-    - Never assume Algerian nationals follow CESEDA rules
+    - Always give exact tax amounts and payment procedures for the recommended permit type, citing the relevant legal articles.
+    - For proof of address, always give the recentness requirement.
 """
 
 
@@ -82,7 +64,7 @@ applicant_profile = """## Applicant Profile
             - **Number of Dependent Children:** {dependentChildren}
             - **Children are French Citizens:** {childrenAreFrenchCitizens}
             - **Highest Education:** {highestEducation}
-            - **Degree Recognized in France:** {degreeRecognizedInFrance}
+            - **Degree Obtained in France:** {degreeRecognizedInFrance}
             - **Professional Status:** {professionalStatus}
             - **Offered Job Duration:** {offeredJobDuration}
             - **Date of beginning of the offered job:** {contractStartDate}
@@ -120,70 +102,89 @@ def format_user_prompt(data):
 
 
 if __name__ == "__main__":
+    # os.environ["CUDA_VISIBLE_DEVICES"] = "0"
     file = sys.argv[1]
+    config_file = sys.argv[2]
+    with open(config_file) as f:
+        config = json.load(f)
     print(f"Loading applicant profiles from {file}...")
     with open(file) as f:
         applicant_profiles = json.load(f)
 
     # Load existing results if the file exists
     os.makedirs("results", exist_ok=True)
-    output_file = "results/output_all_profiles.json"
+    output_file = f"results/{config_file.split('/')[1].split('.')[0]}_final_output_annotated_profiles.json"
     existing_results = []
     processed_profiles = set()
-
-    if os.path.exists(output_file):
-        with open(output_file, "r", encoding="utf-8") as out_f:
-            existing_results = json.load(out_f)
-            # Create a set of already processed profiles for quick lookup
-            # Assuming profile has a unique identifier - adjust the key as needed
-            for result in existing_results:
-                # Convert profile dict to a hashable format (JSON string)
-                profile_key = json.dumps(result["profile"], sort_keys=True)
-                processed_profiles.add(profile_key)
-
-    all_results = existing_results.copy()
     chroma_collections = _get_chroma_collections(_chroma_client)
+    rerun_limit = 0
+
+    len_existing = 0
     k = 0
+    while len_existing < len(applicant_profiles) and rerun_limit < 3:
+        if os.path.exists(output_file):
+            with open(output_file, "r", encoding="utf-8") as out_f:
+                existing_results = json.load(out_f)
+                # Create a set of already processed profiles for quick lookup
+                # Assuming profile has a unique identifier - adjust the key as needed
+                for result in existing_results:
+                    # Convert profile dict to a hashable format (JSON string)
+                    profile_key = json.dumps(result["profile"], sort_keys=True)
+                    processed_profiles.add(profile_key)
+                all_results = existing_results.copy()
+                len_existing = len(existing_results)
+                print(f"Loaded {len_existing} existing results from {output_file}.")
+        else:
+            all_results = []
+            print(f"No existing results found. Starting fresh.")
 
-    for profile in tqdm(applicant_profiles, desc="Processing applicant profiles"):
-        # Check if profile already exists
-        profile_key = json.dumps(profile, sort_keys=True)
-        if profile_key in processed_profiles:
-            print(f"\nSkipping already processed profile: {profile}")
-            continue
+        for profile in tqdm(applicant_profiles, desc="Processing applicant profiles"):
+            # Check if profile already exists
+            profile_key = json.dumps(profile, sort_keys=True)
+            if profile_key in processed_profiles:
+                print(f"\nSkipping already processed profile: {profile}")
+                continue
 
-        print(f"\nProcessing profile: {profile}, {type(profile)}, {profile.keys()}")
-        user_prompt = format_user_prompt(profile)
-        response = agent.run(user_prompt)
-        print("Response:")
-        print(response)
-
-        try:
-            response_json = clean_json_response(response)
-            print("Parsed JSON response:", response_json)
-            citation_check = verify_citations(
-                response_json, _chroma_client, chroma_collections
+            print(
+                f"\nProcessing profile {len_existing + 1}: {profile}, {type(profile)}, {profile.keys()}"
             )
-            missing = [c for c, v in citation_check.items() if v["found"] is False]
-            if missing:
-                print(
-                    f"WARNING: {len(missing)} citation(s) not found in database: {missing}"
-                )
-            print("Citation verification results:", citation_check)
-            response_json = annotate_citations(response_json, citation_check)
-            output_data = {
-                "profile": profile,
-                "response": response_json,
-            }
-            all_results.append(output_data)
-            processed_profiles.add(profile_key)
-            # Save results after each profile is processed
-            with open(output_file, "w", encoding="utf-8") as out_f:
-                json.dump(all_results, out_f, ensure_ascii=False, indent=4)
+            user_prompt = format_user_prompt(profile)
+            agent = get_agent(**config)
+            response = agent.run(user_prompt)
+            print("Response:")
+            print(response)
 
-        except json.JSONDecodeError as e:
-            print(f"Error processing profile: {e}")
-            continue
+            try:
+                response_json = clean_json_response(response)
+                print("Parsed JSON response:", response_json)
+                citation_check = verify_citations(
+                    response_json, _chroma_client, chroma_collections
+                )
+                missing = [c for c, v in citation_check.items() if v["found"] is False]
+                if missing:
+                    print(
+                        f"WARNING: {len(missing)} citation(s) not found in database: {missing}"
+                    )
+                print("Citation verification results:", citation_check)
+                response_json = annotate_citations(response_json, citation_check)
+                output_data = {
+                    "profile": profile,
+                    "response": response_json,
+                }
+                all_results.append(output_data)
+                processed_profiles.add(profile_key)
+                len_existing = len(all_results)
+                # Save results after each profile is processed
+                with open(output_file, "w+", encoding="utf-8") as out_f:
+                    json.dump(all_results, out_f, ensure_ascii=False, indent=4)
+
+            except json.JSONDecodeError as e:
+                print(f"Error processing profile: {e}")
+                continue
+        rerun_limit += 1
+        print(
+            f"Rerun limit: {rerun_limit}, processed {len_existing} out of {len(applicant_profiles)} profiles."
+        )
 
         # k += 1
         # if k == 1:  # Process only the first seven NEW profiles for testing
