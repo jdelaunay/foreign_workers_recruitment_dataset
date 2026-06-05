@@ -213,3 +213,7 @@ __marimo__/
 *.bin
 *.pickle
 *.pkl
+
+results/
+data/
+*.json
