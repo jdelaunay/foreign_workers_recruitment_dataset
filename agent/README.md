@@ -27,18 +27,3 @@ French administrative procedures and information are listed on [service-public.g
 The website is parsed and contained in the [AgentPublic/service-public](https://huggingface.co/datasets/AgentPublic/service-public) dataset.
 
 **Associated tool**: ServicePublicRAGTool
-
-### Préfecture specific processes
-Each prefecture in France may have specific procedures and requirements for processing residence permit applications. These local variations can affect processing times, required documentation, and application procedures. It's important to consult the relevant prefecture's website for jurisdiction-specific information.
-
-**Associated tools:**
-- PrefectureInfoTool: Retrieves prefecture (French administrative region) information from a postal code. The tool returns the prefecture's official URL and address. Gets its information from [AgentPublic/state-administrations-directory](https://huggingface.co/datasets/AgentPublic/state-administrations-directory)
-- DomainRestrictedSearchTool: A search tool that restricts results to a specific domain.
-- HierarchicalSemanticVisitWebpageTool: Enhanced version of VisitWebpageTool that uses hierarchical parsing for semantic search. Based on: [this article by Laurent Kubaski](https://medium.com/@laurentkubaski/smolagents-extending-visitwebpagetool-to-implement-semantic-search-with-a-sentence-transformer-cada17e056b4). Instead of splitting content into individual sentences, this:
-    1. Parses the document into a hierarchical structure (sections, subsections)
-    2. Preserves heading context and relationships
-    3. Performs semantic search on structured content blocks
-    4. Returns relevant sections with their full hierarchical context.
-
-## Agent's workflow
-![Resident Agent workflow diagram](./img/reasoning_agent.png)
