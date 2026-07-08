@@ -8,7 +8,7 @@ from datetime import datetime
 
 import numpy as np
 
-import generate_applicant_profiles as g
+import profile_generation as g
 
 
 def _rand_date(lo_year=1990, hi_year=2030):

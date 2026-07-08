@@ -16,7 +16,18 @@ The pipeline has three main stages:
 
 ```text
 .
-├── generate_applicant_profiles.py  # Generates synthetic applicant profiles
+├── profile_generation/            # Synthetic applicant profile generation (package)
+│   ├── constants.py               # Enumerations, distributions, reference data
+│   ├── dates.py                   # Date sampling / parsing helpers
+│   ├── geography.py               # Nationality, residence, cities, place of birth
+│   ├── education.py               # Education level and French-degree sampling
+│   ├── family.py                  # Marital status and children
+│   ├── presence.py                # Presence-in-France fields (entry date, visa)
+│   ├── titles.py                  # Titre-de-séjour selection, dates, objective
+│   ├── coherence.py               # Enforce / check the coherence rules
+│   ├── generator.py               # Assemble a full profile
+│   └── cli.py                     # CLI driver (generate, plot, save)
+├── generate_applicant_profiles.py  # Thin entry point -> profile_generation
 ├── build_rag_index.py              # Builds ChromaDB vector indices from legal datasets
 ├── main.py                         # Runs the agent on a batch of profiles
 ├── iaa.py                          # Inter-annotator agreement analysis (Cohen's κ, F1)
@@ -57,10 +68,10 @@ The agent outputs a JSON object in French with four fields:
 
 ## Dataset Generation
 
-`generate_applicant_profiles.py` samples profiles according to INSEE foreign-born population statistics. Nationality distributions, education levels, salary, and permit types are all drawn from real French demographic data. Algerian nationals are handled separately under the 1968 Franco-Algerian agreement.
+The `profile_generation/` package samples profiles according to INSEE foreign-born population statistics. Nationality distributions, education levels, salary, and permit types are all drawn from real French demographic data. Algerian nationals are handled separately under the 1968 Franco-Algerian agreement. Every profile is passed through the coherence rules (`coherence.py`) before being emitted.
 
 ```bash
-python generate_applicant_profiles.py
+python generate_applicant_profiles.py [N]      # or: python -m profile_generation [N]
 # outputs applicant_profiles/applicant_profiles_<timestamp>.json
 ```
 
