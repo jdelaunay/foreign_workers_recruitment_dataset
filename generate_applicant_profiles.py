@@ -1070,6 +1070,9 @@ def generate_applicant_profile():
         country_of_residence
     )
     resides_in_france = country_of_residence == "France"
+    if not resides_in_france:
+        # INSEE convention: foreign residence is coded with département "99".
+        postal_code_of_residence = "99"
     marital_status = get_marital_status()
     is_couple = marital_status in ["Married", "Civil Partnership (PACS)"]
     education = get_education_level()
