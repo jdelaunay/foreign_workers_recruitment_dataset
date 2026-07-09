@@ -269,6 +269,18 @@ CARTE_RESIDENT_TYPES = [
     "Carte de résident permanent",
 ]
 
+# 2016 reform (CESEDA L433-4): after the first 1-year carte de séjour temporaire,
+# renewals are issued as a multi-year "carte de séjour pluriannuelle" (2-4 years).
+# Maps each eligible 1-year CST to its pluriannuelle equivalent. Excludes
+# travailleur temporaire and visiteur (stay annual), stagiaire (training), and the
+# Algerian regime (1968 accord — certificats de résidence, not concerned).
+CARTE_PLURIANNUELLE_TYPES = {
+    "Carte de séjour Salarié": "Carte de séjour pluriannuelle Salarié",
+    "Carte de séjour Vie privée et familiale": "Carte de séjour pluriannuelle Vie privée et familiale",
+    "Carte de séjour Entrepreneur / Profession libérale": "Carte de séjour pluriannuelle Entrepreneur / Profession libérale",
+    "Carte de séjour Étudiant": "Carte de séjour pluriannuelle Étudiant",
+}
+
 # Algerian nationals have a separate system under the 1968 Franco-Algerian agreement.
 # They receive "certificats de résidence" instead of cartes de séjour / cartes de résident.
 CERTIFICAT_RESIDENCE_1AN_TYPES = {

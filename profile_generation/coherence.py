@@ -9,7 +9,7 @@ from datetime import datetime
 
 import pandas as pd
 
-from .constants import EU_EEA_SWISS_COUNTRIES
+from .constants import CARTE_PLURIANNUELLE_TYPES, EU_EEA_SWISS_COUNTRIES
 from .dates import add_months, fmt_date, get_age, parse_date
 
 # Maximum legal validity of a titre de séjour, in months, by category.
@@ -19,7 +19,8 @@ _TITRE_MAX_MONTHS = {
     "cst_salarie": 12,  # T3
     "carte_1an": 12,
     "visiteur": 12,
-    "talent": 48,  # T4 / T6 (carte pluriannuelle / passeport talent)
+    "pluriannuelle": 48,  # T4 (carte de séjour pluriannuelle, max 4 years)
+    "talent": 48,  # T4 / T6 (passeport talent)
     "resident": 120,  # T5
 }
 
@@ -30,6 +31,8 @@ def _titre_category(titre):
         return "none"
     if "Talent" in titre:
         return "talent"
+    if "pluriannuelle" in titre:
+        return "pluriannuelle"
     if titre.startswith("VLS-TS"):
         return "vls_ts"
     if "Travailleur temporaire" in titre:
@@ -150,6 +153,16 @@ def enforce_coherence(p, born_in_france=False):
             p["currentTitreSejour"] = "Carte de résident"
         cat = "resident"
 
+    # --- CST -> carte pluriannuelle after the first renewal (P1) --------------
+    # 2016 reform: past ~2 years in France the first 1-year CST has been renewed,
+    # so an eligible motif holds a multi-year card rather than another CST.
+    if (
+        p["timeInFrance"] > 2
+        and p["currentTitreSejour"] in CARTE_PLURIANNUELLE_TYPES
+    ):
+        p["currentTitreSejour"] = CARTE_PLURIANNUELLE_TYPES[p["currentTitreSejour"]]
+        cat = "pluriannuelle"
+
     # --- Presence prerequisites (S8, T11, T12) -------------------------------
     if (
         obj in ("Renewal", "Regularization")
@@ -159,7 +172,13 @@ def enforce_coherence(p, born_in_france=False):
         p["timeInFrance"] = 1  # S8
     if cat == "resident" and p["countryOfResidence"] == "France" and p["timeInFrance"] < 5:
         p["timeInFrance"] = 5  # T11
-    if cat == "talent" and p["countryOfResidence"] == "France" and p["timeInFrance"] < 1:
+    # T12: the general carte pluriannuelle needs 1 prior year of regular stay.
+    # The Passeport Talent is exempt - it can be a first titre, even from abroad.
+    if (
+        cat == "pluriannuelle"
+        and p["countryOfResidence"] == "France"
+        and p["timeInFrance"] < 1
+    ):
         p["timeInFrance"] = 1  # T12
 
     # --- Continuous presence vs exits (S10) ----------------------------------
@@ -268,7 +287,7 @@ def check_coherence(p, born_in_france=False):
         v.append("T10")
     if cat == "resident" and p["countryOfResidence"] == "France" and p["timeInFrance"] < 5:
         v.append("T11")
-    if cat == "talent" and p["countryOfResidence"] == "France" and p["timeInFrance"] < 1:
+    if cat == "pluriannuelle" and p["countryOfResidence"] == "France" and p["timeInFrance"] < 1:
         v.append("T12")
     if first_entry and first_entry > today:
         v.append("T13")
@@ -344,6 +363,15 @@ def check_coherence(p, born_in_france=False):
         v.append("F4")
     if p["maritalStatus"] in ("Divorced", "Widowed") and p["relationDurationYears"] is not None:
         v.append("F5")
+
+    # Pluriannuelle (P1): after ~2 years an eligible motif is renewed as a
+    # multi-year card, not another 1-year carte de séjour temporaire.
+    if (
+        p["timeInFrance"] > 2
+        and p["countryOfResidence"] == "France"
+        and p["currentTitreSejour"] in CARTE_PLURIANNUELLE_TYPES
+    ):
+        v.append("P1")
 
     # Blocage
     if p["oqtfIssued"] is True and obj != "Blocage OQTF":

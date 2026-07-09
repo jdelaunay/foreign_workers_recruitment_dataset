@@ -26,6 +26,8 @@ def _synthetic_profile():
         "Carte de séjour Salarié", "Carte de séjour Travailleur temporaire",
         "Carte de séjour Visiteur", "Carte de séjour Vie privée et familiale",
         "Carte de séjour Talent - Salarié qualifié", "Carte Talent",
+        "Carte de séjour pluriannuelle Salarié",
+        "Carte de séjour pluriannuelle Vie privée et familiale",
         "Carte de résident", "Carte de résident permanent",
         "Certificat de résidence 1 an - Salarié",
         "Certificat de résidence 10 ans - Conjoint de Français",
