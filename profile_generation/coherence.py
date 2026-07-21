@@ -11,6 +11,7 @@ import pandas as pd
 
 from .constants import CARTE_PLURIANNUELLE_TYPES, EU_EEA_SWISS_COUNTRIES
 from .dates import add_months, fmt_date, get_age, parse_date
+from .titles import get_objective_procedure
 
 # Maximum legal validity of a titre de séjour, in months, by category.
 _TITRE_MAX_MONTHS = {
@@ -104,7 +105,6 @@ def enforce_coherence(p, born_in_france=False):
             p["currentTitreSejourIssueDate"] = None
             p["numberOfTitlesObtained"] = 0
         p["currentlyLegal"] = True
-        p["objectiveProcedure"] = "First-time application"
 
     # --- Identity: Algerian nationals (I1) -----------------------------------
     if p["nationality"] == "Algeria":
@@ -113,7 +113,14 @@ def enforce_coherence(p, born_in_france=False):
             p["currentTitreSejour"] = "Certificat de résidence 1 an - Salarié"
 
     cat = _titre_category(p["currentTitreSejour"])
-    obj = p["objectiveProcedure"]
+    # objectiveProcedure (objectif_demarche) is no longer an output field, but
+    # the titre/legal-status rules below still need it to stay internally
+    # consistent, so derive it here rather than reading it off the profile.
+    obj = (
+        "First-time application"
+        if is_eu
+        else get_objective_procedure(p["currentTitreSejour"], p["currentlyLegal"])
+    )
 
     def _clear_titre():
         nonlocal cat
@@ -137,11 +144,11 @@ def enforce_coherence(p, born_in_france=False):
         _clear_titre()
         p["numberOfTitlesObtained"] = 0
     if obj == "Change of status" and cat == "none":  # S3
-        p["objectiveProcedure"] = obj = "First-time application"
+        obj = "First-time application"
     if cat == "resident" and obj == "Change of status":  # S11
-        p["objectiveProcedure"] = obj = "Renewal"
+        obj = "Renewal"
     if cat == "visiteur" and obj == "Change of status":  # S6
-        p["objectiveProcedure"] = obj = "Renewal"
+        obj = "Renewal"
     if obj == "Regularization":  # S4 (+ implies no active titre)
         p["currentlyLegal"] = False
         if cat != "none":
@@ -236,7 +243,7 @@ def enforce_coherence(p, born_in_france=False):
     # --- Contract start date (T10, C7) ---------------------------------------
     if p["contractStartDate"]:
         if (
-            p["objectiveProcedure"] == "Renewal"
+            obj == "Renewal"
             and p["currentTitreSejourExpirationDate"]
             and parse_date(p["contractStartDate"])
             > parse_date(p["currentTitreSejourExpirationDate"])
@@ -260,7 +267,6 @@ def enforce_coherence(p, born_in_france=False):
 
     # --- OQTF block (B1) - overrides the objective ---------------------------
     if p["oqtfIssued"] is True:
-        p["objectiveProcedure"] = "Blocage OQTF"
         p["currentlyLegal"] = False
         _clear_titre()
 
@@ -273,7 +279,6 @@ def check_coherence(p, born_in_france=False):
     today = datetime.now()
     age = get_age(p["dateOfBirth"])
     cat = _titre_category(p["currentTitreSejour"])
-    obj = p["objectiveProcedure"]
     is_eu = p["nationality"] in EU_EEA_SWISS_COUNTRIES
     issue = parse_date(p["currentTitreSejourIssueDate"])
     exp = parse_date(p["currentTitreSejourExpirationDate"])
@@ -289,8 +294,6 @@ def check_coherence(p, born_in_france=False):
         v.append("T8")
     if issue and issue > today:
         v.append("T9")
-    if obj == "Renewal" and start and exp and start > exp:
-        v.append("T10")
     if cat == "resident" and p["countryOfResidence"] == "France" and p["timeInFrance"] < 5:
         v.append("T11")
     if cat == "pluriannuelle" and p["countryOfResidence"] == "France" and p["timeInFrance"] < 1:
@@ -307,32 +310,12 @@ def check_coherence(p, born_in_france=False):
         v.append("T15")
 
     # Séjour status
-    if obj == "First-time application" and cat not in ("none", "vls_ts"):
-        v.append("S1")
-    if obj == "Renewal" and p["numberOfTitlesObtained"] == 0:
-        v.append("S2")
-    if obj == "Change of status" and cat == "none":
-        v.append("S3")
-    if obj == "Regularization" and p["currentlyLegal"] is True:
-        v.append("S4")
-    if cat == "cst_salarie" and obj == "Renewal" and p["numberOfTitlesObtained"] >= 4:
-        v.append("S5")
-    if cat == "visiteur" and obj == "Change of status":
-        v.append("S6")
     if p["currentlyLegal"] is False and active_titre and p["oqtfIssued"] is not True:
         v.append("S7")
-    if (
-        obj in ("Renewal", "Regularization")
-        and p["countryOfResidence"] == "France"
-        and p["timeInFrance"] == 0
-    ):
-        v.append("S8")
     if p["countryOfResidence"] != "France" and p["timeInFrance"] > 0:
         v.append("S9")
     if p["exitsOver6Months"] and p["continuousPresence"]:
         v.append("S10")
-    if cat == "resident" and obj == "Change of status":
-        v.append("S11")
 
     # Identity
     if p["nationality"] == "Algeria" and cat in ("talent", "resident", "cst_salarie") and (
@@ -383,8 +366,8 @@ def check_coherence(p, born_in_france=False):
     ):
         v.append("P1")
 
-    # Blocage
-    if p["oqtfIssued"] is True and obj != "Blocage OQTF":
+    # Blocage: an OQTF forces illegal status and clears the current titre.
+    if p["oqtfIssued"] is True and (p["currentlyLegal"] is not False or active_titre):
         v.append("B1")
 
     return v

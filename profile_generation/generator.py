@@ -11,8 +11,6 @@ from scipy import stats
 from .coherence import enforce_coherence
 from .constants import (
     CONTRACT_TYPE_OPTIONS,
-    FAMILY_LINK_NATURE_OPTIONS,
-    FAMILY_MEMBER_TITLE_OPTIONS,
     RESIDENCE_PURPOSE_OPTIONS,
     RESIDENCE_PURPOSE_WEIGHTS,
     YEARS_LIVING_IN_FRANCE,
@@ -33,7 +31,6 @@ from .titles import (
     get_expiration_date,
     get_issue_date,
     get_number_of_titles_obtained,
-    get_objective_procedure,
 )
 
 
@@ -62,7 +59,6 @@ def generate_applicant_profile():
     )[0]
     is_work = residence_purpose == "Travail salarié"
     is_self_employed = residence_purpose == "Profession indépendante"
-    is_family = residence_purpose == "Vie privée et familiale"
     has_job_offer = is_work or is_self_employed
 
     contract_type = random.choice(CONTRACT_TYPE_OPTIONS) if is_work else None
@@ -105,12 +101,6 @@ def generate_applicant_profile():
     )
     contribution_education_support = (
         random.random() < 0.80 if dependent_children > 0 else None
-    )
-    family_links_nature = (
-        random.choice(FAMILY_LINK_NATURE_OPTIONS) if is_family else None
-    )
-    family_title_type = (
-        random.choice(FAMILY_MEMBER_TITLE_OPTIONS) if is_family else None
     )
 
     # --- Current titre de séjour --------------------------------------------
@@ -158,12 +148,7 @@ def generate_applicant_profile():
         "childrenAges": get_children_ages(dependent_children),
         "childrenAreFrenchCitizens": children_are_french,
         "contributionEducationSupport": contribution_education_support,
-        "familyLinksNature": family_links_nature,
-        "familyTitleType": family_title_type,
-        # I. Objective & current titre
-        "objectiveProcedure": get_objective_procedure(
-            current_titre_sejour, currently_legal
-        ),
+        # I. Current titre
         "currentTitreSejour": current_titre_sejour,
         "currentTitreSejourExpirationDate": expiration_date,
         "currentTitreSejourIssueDate": get_issue_date(

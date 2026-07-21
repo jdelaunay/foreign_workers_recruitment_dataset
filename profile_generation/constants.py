@@ -38,14 +38,6 @@ RESIDENCE_PURPOSE_OPTIONS = [
 ]
 RESIDENCE_PURPOSE_WEIGHTS = [0.55, 0.30, 0.15]
 
-# I. OBJECTIF DE LA DÉMARCHE - objectif_demarche
-OBJECTIVE_PROCEDURE_OPTIONS = [
-    "First-time application",  # Première demande de titre
-    "Renewal",  # Renouvellement de titre existant
-    "Change of status",  # Changement de statut
-    "Regularization",  # Régularisation de situation
-]
-
 # II. Type de visa d'entrée - type_visa_entree
 ENTRY_VISA_TYPES = [
     "Short-stay tourist visa",  # Visa de court séjour touristique
@@ -60,24 +52,6 @@ CONTRACT_TYPE_OPTIONS = [
     "CDD",  # Fixed-term contract
     "Contrat d'intérim",  # Temp agency contract
     "Temps partiel",  # Part-time
-]
-
-# IV.A "Liens personnels et familiaux" - nature_liens_familiaux
-FAMILY_LINK_NATURE_OPTIONS = [
-    "Spouse / partner in France",
-    "Children in France",
-    "Parents in France",
-    "Siblings in France",
-    "Other family ties in France",
-]
-
-# IV.A Type de titre de séjour du membre de la famille - type_titre_famille
-FAMILY_MEMBER_TITLE_OPTIONS = [
-    "French citizen",
-    "Carte de résident",
-    "Carte de séjour Vie privée et familiale",
-    "Carte de séjour Salarié",
-    "Carte de séjour Talent",
 ]
 
 # EU/EEA/Swiss nationals benefit from free movement (guide, EU profile note).
