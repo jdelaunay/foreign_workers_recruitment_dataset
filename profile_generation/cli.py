@@ -37,9 +37,12 @@ def main(argv=None):
     plot_functions.plot_education_level(df, f"education_level_{date}")
     plot_functions.plot_salary_distribution(df, f"salary_distribution_{date}")
 
-    os.makedirs("applicant_profiles", exist_ok=True)
-    json_filename = f"applicant_profiles/applicant_profiles_{date}.json"
-    print(f"Saving applicant profiles to {json_filename}...")
-    with open(json_filename, "w", encoding="utf-8") as f:
-        json.dump(applicants, f, indent=4)
+    output_dir = os.path.join("applicant_profiles", f"applicant_profiles_{date}")
+    os.makedirs(output_dir, exist_ok=True)
+    print(f"Saving {len(applicants)} applicant profiles to {output_dir}/...")
+    width = len(str(len(applicants)))
+    for i, applicant in enumerate(applicants, start=1):
+        profile_path = os.path.join(output_dir, f"profile_{i:0{width}d}.json")
+        with open(profile_path, "w", encoding="utf-8") as f:
+            json.dump(applicant, f, indent=4, ensure_ascii=False)
     print("Done.")
