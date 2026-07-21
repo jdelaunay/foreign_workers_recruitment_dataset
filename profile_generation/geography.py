@@ -16,17 +16,14 @@ def get_nationality():
 
 
 def get_country_of_residence(nationality):
+    # 70 % of applicants already reside in France; the remaining 30 % is split
+    # evenly between a random foreign country and the applicant's own country.
     country_of_residence_random = random.random()
-    country_of_residence = (
-        "France"
-        if country_of_residence_random > 2 / 3
-        else (
-            random.choice(COUNTRIES)
-            if country_of_residence_random < 1 / 3
-            else nationality
-        )
-    )
-    return country_of_residence
+    if country_of_residence_random < 0.70:
+        return "France"
+    if country_of_residence_random < 0.85:
+        return random.choice(COUNTRIES)
+    return nationality
 
 
 def get_random_city(cities):
