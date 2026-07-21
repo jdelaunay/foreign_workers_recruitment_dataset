@@ -64,7 +64,7 @@ applicant_profile = """## Applicant Profile
             - **Number of Dependent Children:** {dependentChildren}
             - **Children are French Citizens:** {childrenAreFrenchCitizens}
             - **Highest Education:** {highestEducation}
-            - **Degree Obtained in France:** {degreeRecognizedInFrance}
+            - **Degree Obtained in France:** {degreeObtainedInFrance}
             - **Professional Status:** {professionalStatus}
             - **Offered Job Duration:** {offeredJobDuration}
             - **Date of beginning of the offered job:** {contractStartDate}

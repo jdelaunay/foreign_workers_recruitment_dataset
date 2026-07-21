@@ -174,7 +174,7 @@ def generate_applicant_profile():
         ),
         # Education
         "highestEducation": education,
-        "degreeRecognizedInFrance": degree_obtained_in_france(
+        "degreeObtainedInFrance": degree_obtained_in_france(
             education, country_of_residence, time_in_france
         ),
         "educationJobLink": (random.random() < 0.65) if has_job_offer else None,

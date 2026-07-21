@@ -72,7 +72,7 @@ def _synthetic_profile():
         "currentTitreSejourIssueDate": random.choice([None, _rand_date()]),
         "numberOfTitlesObtained": random.randint(0, 6),
         "highestEducation": random.choice(list(g.EDUCATION_DISTRIBUTION)),
-        "degreeRecognizedInFrance": random.choice([True, False]),
+        "degreeObtainedInFrance": random.choice([True, False]),
         "educationJobLink": random.choice([True, False, None]),
         "contractType": random.choice(g.CONTRACT_TYPE_OPTIONS + [None]),
         "contractDurationMonths": random.choice([None, random.randint(1, 36)]),
