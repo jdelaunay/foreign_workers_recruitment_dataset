@@ -58,6 +58,12 @@ def enforce_coherence(p, born_in_france=False):
         p["continuousPresence"] = None
         p["exitsOver6Months"] = None
 
+    # --- D1: a degree obtained in France requires prior presence in France ---
+    if p["degreeObtainedInFrance"] and not (
+        born_in_france or p["timeInFrance"] > 0 or p["firstEntryDate"] is not None
+    ):
+        p["degreeObtainedInFrance"] = False
+
     # --- I3: born in France => firstEntryDate has no meaning as an "entry" ----
     if born_in_france and p["firstEntryDate"] is not None:
         p["firstEntryDate"] = p["dateOfBirth"]
@@ -337,6 +343,10 @@ def check_coherence(p, born_in_france=False):
         v.append("I2")
     if born_in_france and first_entry and p["firstEntryDate"] != p["dateOfBirth"]:
         v.append("I3")
+    if p["degreeObtainedInFrance"] and not (
+        born_in_france or p["timeInFrance"] > 0 or first_entry
+    ):
+        v.append("D1")
     if is_eu and cat in ("cst_salarie", "resident", "talent", "vls_ts", "visiteur", "carte_1an", "travailleur_temporaire"):
         v.append("B2")
 
