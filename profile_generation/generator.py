@@ -57,11 +57,15 @@ def generate_applicant_profile():
     residence_purpose = random.choices(
         RESIDENCE_PURPOSE_OPTIONS, weights=RESIDENCE_PURPOSE_WEIGHTS, k=1
     )[0]
-    is_work = residence_purpose == "Travail salarié"
     is_self_employed = residence_purpose == "Profession indépendante"
-    has_job_offer = is_work or is_self_employed
+    # In a recruitment dataset every applicant has a target position, so the
+    # job block is always populated. Only salaried applicants sign an
+    # employment contract; the self-employed do not.
+    has_job_offer = True
 
-    contract_type = random.choice(CONTRACT_TYPE_OPTIONS) if is_work else None
+    contract_type = (
+        random.choice(CONTRACT_TYPE_OPTIONS) if not is_self_employed else None
+    )
     contract_duration_months = None
     if contract_type == "CDD":
         contract_duration_months = random.randint(3, 36)
@@ -83,6 +87,7 @@ def generate_applicant_profile():
     )
 
     # --- Family situation ----------------------------------------------------
+    age = get_age(date_of_birth)
     spouse_is_french = random.choice([True, False]) if is_couple else None
     spouse_is_eu = (
         None
@@ -91,9 +96,12 @@ def generate_applicant_profile():
     )
     relation_duration_years = None
     if is_couple:
-        max_years = max(0, get_age(date_of_birth) - 18)
+        max_years = max(0, age - 18)
         relation_duration_years = random.randint(0, min(25, max_years))
     dependent_children = random.randint(0, 4)
+    children_ages = get_children_ages(dependent_children, age)
+    if children_ages is None:
+        dependent_children = 0
     children_are_french = (
         (random.random() < 0.95 if spouse_is_french else random.random() < 0.05)
         if dependent_children > 0
@@ -145,7 +153,7 @@ def generate_applicant_profile():
         "spouseIsEUCitizen": spouse_is_eu,
         "relationDurationYears": relation_duration_years,
         "dependentChildren": dependent_children,
-        "childrenAges": get_children_ages(dependent_children),
+        "childrenAges": children_ages,
         "childrenAreFrenchCitizens": children_are_french,
         "contributionEducationSupport": contribution_education_support,
         # I. Current titre
@@ -171,7 +179,7 @@ def generate_applicant_profile():
             if has_job_offer
             else None
         ),
-        "highlyDemandedSector": random.choice([True, False]) if is_work else None,
+        "highlyDemandedSector": random.choice([True, False]),
         "jobDepartment": job_department,
         "contractStartDate": random_date_between_months(1, 6) if has_job_offer else None,
         "cityOfJob": city_of_job,

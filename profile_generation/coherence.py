@@ -13,6 +13,20 @@ from .constants import CARTE_PLURIANNUELLE_TYPES, EU_EEA_SWISS_COUNTRIES
 from .dates import add_months, fmt_date, get_age, parse_date
 from .titles import get_objective_procedure
 
+# Every applicant targets a position, so the job block must never be entirely
+# empty (J1). Individual fields may still be null where a rule requires it
+# (e.g. contractDurationMonths for a CDI).
+_JOB_FIELDS = (
+    "contractType",
+    "contractDurationMonths",
+    "proposedSalary",
+    "highlyDemandedSector",
+    "jobDepartment",
+    "contractStartDate",
+    "cityOfJob",
+    "postalCodeOfJob",
+)
+
 # Maximum legal validity of a titre de séjour, in months, by category.
 _TITRE_MAX_MONTHS = {
     "vls_ts": 12,  # T7
@@ -52,18 +66,19 @@ def enforce_coherence(p, born_in_france=False):
     today = datetime.now()
     age = get_age(p["dateOfBirth"])
 
-    # --- S9: living abroad => no time accrued / no presence in France --------
+    # --- Living abroad (S9, S12, S13) => no French presence/status/titre -----
     if p["countryOfResidence"] != "France":
-        p["timeInFrance"] = 0
+        p["timeInFrance"] = 0  # S9
         p["firstEntryDate"] = None
         p["continuousPresence"] = None
         p["exitsOver6Months"] = None
-
-    # --- D1: a degree obtained in France requires prior presence in France ---
-    if p["degreeObtainedInFrance"] and not (
-        born_in_france or p["timeInFrance"] > 0 or p["firstEntryDate"] is not None
-    ):
-        p["degreeObtainedInFrance"] = False
+        p["currentlyLegal"] = None  # S12: not in France => no legal status
+        p["oqtfIssued"] = None
+        # S13: never having been to France => cannot already hold a titre.
+        p["currentTitreSejour"] = "First-time application"
+        p["currentTitreSejourExpirationDate"] = None
+        p["currentTitreSejourIssueDate"] = None
+        p["numberOfTitlesObtained"] = 0
 
     # --- I3: born in France => firstEntryDate has no meaning as an "entry" ----
     if born_in_france and p["firstEntryDate"] is not None:
@@ -72,20 +87,43 @@ def enforce_coherence(p, born_in_france=False):
         # lifelong presence, so continuous presence is not asserted here.
         p["continuousPresence"] = False
 
-    # --- Family (F1, F2, F5, F3, F4) -----------------------------------------
+    # --- Family (F1, F2, F3, F4, F5, F6) -------------------------------------
+    # F6: the PACS is a French civil union, only coherent for France residents.
+    if (
+        p["maritalStatus"] == "Civil Partnership (PACS)"
+        and p["countryOfResidence"] != "France"
+    ):
+        p["maritalStatus"] = "Married"
     if p["maritalStatus"] == "Single":
         p["spouseIsFrenchCitizen"] = None
         p["spouseIsEUCitizen"] = None
         p["relationDurationYears"] = None
     if p["maritalStatus"] in ("Divorced", "Widowed"):
         p["relationDurationYears"] = None
+    if p["relationDurationYears"] is not None and p["relationDurationYears"] >= age:
+        p["relationDurationYears"] = max(0, age - 1)
+    # F4: dependent children are minors (<= 18) with a 20-45 year gap to the
+    # parent; too old/young a parent cannot have any dependent minor child.
+    if p["dependentChildren"] and p["childrenAges"]:
+        low, high = max(0, age - 45), min(18, age - 20)
+        if high < low:
+            p["dependentChildren"] = 0
+            p["childrenAges"] = None
+        else:
+            p["childrenAges"] = [min(max(a, low), high) for a in p["childrenAges"]]
     if p["dependentChildren"] == 0:
         p["childrenAreFrenchCitizens"] = None
         p["childrenAges"] = None
-    if p["relationDurationYears"] is not None and p["relationDurationYears"] >= age:
-        p["relationDurationYears"] = max(0, age - 1)
-    if p["childrenAges"]:
-        p["childrenAges"] = [min(a, max(0, age - 1)) for a in p["childrenAges"]]
+
+    # --- J1: every profile must carry a job offer (never an all-null block) --
+    if all(p.get(k) is None for k in _JOB_FIELDS):
+        p["contractType"] = "CDI"
+        p["proposedSalary"] = 35000.0
+        p["highlyDemandedSector"] = False
+        p["jobDepartment"] = "75"
+        p["cityOfJob"] = "Paris"
+        p["postalCodeOfJob"] = "75"
+        p["contractStartDate"] = fmt_date(today)
 
     # --- Contract (C1, C2, C5) -----------------------------------------------
     if p["contractType"] == "CDI":
@@ -95,16 +133,19 @@ def enforce_coherence(p, born_in_france=False):
     if p["proposedSalary"] is not None:
         p["proposedSalary"] = max(21876.40, p["proposedSalary"])  # C5
 
-    # --- Identity: EU nationals (I2, B2) -------------------------------------
+    # --- Identity: EU nationals (I2, B2, T16) --------------------------------
     is_eu = p["nationality"] in EU_EEA_SWISS_COUNTRIES
     if is_eu:
         p["oqtfIssued"] = None  # I2
+        # T16: free movement => no re-entry ban tied to a 6-month absence.
+        p["exitsOver6Months"] = None
         if _titre_category(p["currentTitreSejour"]) != "none":  # B2
             p["currentTitreSejour"] = None
             p["currentTitreSejourExpirationDate"] = None
             p["currentTitreSejourIssueDate"] = None
             p["numberOfTitlesObtained"] = 0
-        p["currentlyLegal"] = True
+        if p["countryOfResidence"] == "France":
+            p["currentlyLegal"] = True
 
     # --- Identity: Algerian nationals (I1) -----------------------------------
     if p["nationality"] == "Algeria":
@@ -136,7 +177,13 @@ def enforce_coherence(p, born_in_france=False):
         if p["contractType"] == "CDI" or (
             p["contractType"] == "CDD" and duration > 12
         ):
-            p["currentTitreSejour"] = "Carte de séjour Salarié"
+            # Keep the Franco-Algerian regime (I1): Algerians move to the
+            # salarié certificat, everyone else to the CST salarié.
+            p["currentTitreSejour"] = (
+                "Certificat de résidence 1 an - Salarié"
+                if p["nationality"] == "Algeria"
+                else "Carte de séjour Salarié"
+            )
             cat = "cst_salarie"
 
     # --- Séjour status / objective (S1, S3, S11, S6, S4, S2, S5) -------------
@@ -270,6 +317,14 @@ def enforce_coherence(p, born_in_france=False):
         p["currentlyLegal"] = False
         _clear_titre()
 
+    # --- T17: settled >= 1 year and legal => entry visa no longer required ---
+    if p["timeInFrance"] >= 1 and p["currentlyLegal"] is True:
+        p["entryVisaType"] = None
+
+    # --- D1: a French degree requires time spent in France -------------------
+    if p["degreeObtainedInFrance"] and p["timeInFrance"] < 1:
+        p["degreeObtainedInFrance"] = False
+
     return p
 
 
@@ -308,6 +363,10 @@ def check_coherence(p, born_in_france=False):
         and (today - first_entry).days // 365 != p["timeInFrance"]
     ):
         v.append("T15")
+    if is_eu and p["exitsOver6Months"] is not None:
+        v.append("T16")
+    if p["timeInFrance"] >= 1 and p["currentlyLegal"] is True and p["entryVisaType"] is not None:
+        v.append("T17")
 
     # Séjour status
     if p["currentlyLegal"] is False and active_titre and p["oqtfIssued"] is not True:
@@ -316,6 +375,10 @@ def check_coherence(p, born_in_france=False):
         v.append("S9")
     if p["exitsOver6Months"] and p["continuousPresence"]:
         v.append("S10")
+    if p["countryOfResidence"] != "France" and p["currentlyLegal"] is not None:
+        v.append("S12")
+    if p["countryOfResidence"] != "France" and cat != "none":
+        v.append("S13")
 
     # Identity
     if p["nationality"] == "Algeria" and cat in ("talent", "resident", "cst_salarie") and (
@@ -326,9 +389,7 @@ def check_coherence(p, born_in_france=False):
         v.append("I2")
     if born_in_france and first_entry and p["firstEntryDate"] != p["dateOfBirth"]:
         v.append("I3")
-    if p["degreeObtainedInFrance"] and not (
-        born_in_france or p["timeInFrance"] > 0 or first_entry
-    ):
+    if p["degreeObtainedInFrance"] and p["timeInFrance"] < 1:
         v.append("D1")
     if is_eu and cat in ("cst_salarie", "resident", "talent", "vls_ts", "visiteur", "carte_1an", "travailleur_temporaire"):
         v.append("B2")
@@ -343,6 +404,10 @@ def check_coherence(p, born_in_france=False):
     if start and first_entry and start < first_entry:
         v.append("C7")
 
+    # Job offer (J1): the job block must never be entirely null.
+    if all(p.get(k) is None for k in _JOB_FIELDS):
+        v.append("J1")
+
     # Family
     if p["maritalStatus"] == "Single" and p["spouseIsFrenchCitizen"] is not None:
         v.append("F1")
@@ -352,10 +417,17 @@ def check_coherence(p, born_in_france=False):
         v.append("F2")
     if p["relationDurationYears"] is not None and p["relationDurationYears"] >= age:
         v.append("F3")
-    if p["childrenAges"] and max(p["childrenAges"]) >= age:
+    if p["childrenAges"] and any(
+        a > 18 or not (age - 45 <= a <= age - 20) for a in p["childrenAges"]
+    ):
         v.append("F4")
     if p["maritalStatus"] in ("Divorced", "Widowed") and p["relationDurationYears"] is not None:
         v.append("F5")
+    if (
+        p["maritalStatus"] == "Civil Partnership (PACS)"
+        and p["countryOfResidence"] != "France"
+    ):
+        v.append("F6")
 
     # Pluriannuelle (P1): after ~2 years an eligible motif is renewed as a
     # multi-year card, not another 1-year carte de séjour temporaire.
