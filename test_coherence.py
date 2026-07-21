@@ -42,7 +42,6 @@ def _synthetic_profile():
         "countryOfResidence": res,
         "cityOfResidence": "X",
         "postalCodeOfResidence": "75",
-        "cityOfResidenceInFrance": "X" if res == "France" else None,
         "timeInFrance": random.randint(0, 10),
         "firstEntryDate": random.choice([None, _rand_date()]),
         "continuousPresence": random.choice([True, False, None]),

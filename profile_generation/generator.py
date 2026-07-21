@@ -139,7 +139,6 @@ def generate_applicant_profile():
         "countryOfResidence": country_of_residence,
         "cityOfResidence": city_of_residence,
         "postalCodeOfResidence": postal_code_of_residence,
-        "cityOfResidenceInFrance": city_of_residence if resides_in_france else None,
         # II. Presence in France
         "timeInFrance": time_in_france,
         "firstEntryDate": get_first_entry_date(time_in_france),
