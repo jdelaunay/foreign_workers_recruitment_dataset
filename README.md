@@ -88,6 +88,21 @@ pip install -r requirements.txt
 
 A running [Ollama](https://ollama.ai) instance is required for local inference. The default model is `qwen3.5:27b`; alternatives (DeepSeek-R1-32B, Gemma 4, Ministral-8B) are configured in `configs/`.
 
+## Citation
+
+If you use this code, please cite our paper in your work:
+```@article{abtout2026evaluating,
+  title={Evaluating RAG for French immigration law: a benchmark and baseline study},
+  author={Abtout, Annia and Delaunay, Julien and Rakoczy, Monika Ewa},
+  journal={arXiv preprint arXiv:2607.24449},
+  year={2026}
+}
+```
+
+## Contributors
+- 🐰 [ABTOUT Annia](https://github.com/AnniaAbtout)
+- 🦊 [DELAUNAY Julien](https://github.com/jdelaunay)
+
 ## License
 
 See [LICENSE](LICENSE).
